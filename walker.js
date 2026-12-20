@@ -13,7 +13,7 @@ class Walker {
   place(x, y) { this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.started = true; }
 
   hold(x, y) { this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
-  release(vx, vy) { this.held = false; this.vx = clamp(vx, -500, 500); this.vy = clamp(vy, -900, 900); this.ground = null; }
+  release(vx, vy) { this.held = false; this.vx = clamp(vx, -3000, 3000); this.vy = clamp(vy, -2600, 2600); this.ground = null; }
   poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.jumped = true; } }
 
   planJump(q) {
@@ -116,6 +116,7 @@ class Walker {
       if (this.x < minX) { this.x = minX; this.vx = Math.abs(this.vx) > 80 ? Math.abs(this.vx) * 0.5 : 0; }   // rimbalza sulle pareti dello schermo
       if (this.x > maxX) { this.x = maxX; this.vx = Math.abs(this.vx) > 80 ? -Math.abs(this.vx) * 0.5 : 0; }
       if (Math.abs(this.vx) > 5) this.dir = Math.sign(this.vx);
+      if (this.y - BODY_H < b.y) { this.y = b.y + BODY_H; this.vy = Math.abs(this.vy) * 0.5; }   // soffitto: rimbalza
       if (this.vy > 0) {
         let best = null;
         for (const q of platforms) if (this.x >= q.l + 4 && this.x <= q.r - 4 && py <= q.top + 0.5 && this.y >= q.top) { if (!best || q.top < best.top) best = q; }
