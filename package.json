@@ -1,6 +1,6 @@
 {
   "name": "clawdy",
-  "version": "1.4.9",
+  "version": "1.4.10",
   "description": "Clawdy: a cuddly desktop buddy that reacts to everything you do",
   "main": "main.js",
   "scripts": {

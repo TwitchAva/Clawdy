@@ -29,9 +29,7 @@ const media = new MediaWatch((m) => {
   music = m; brain.event('music', m); sendMusic();
   logErr('media', { app: m.app, type: m.type, kind: m.kind, hasAlbum: m.hasAlbum, playing: m.playing });   // per capire i casi dubbi (senza titoli né artisti)
 }, () => watcher.titles);
-let toastRect = null;           // posizione del popup della notifica (pixel fisici), se c'è
-let toastCallUntil = 0;
-let toastAt = 0, toastHit = false, lastFlyout = null;
+let lastFlyout = null;
 const sdip = (x, y) => screen.screenToDipPoint({ x, y });
 // il corpo di Clawdy tocca il rettangolo (pixel fisici)? -> in DIP
 function bodyHits(rect, pose) {
@@ -44,12 +42,7 @@ let lastPose = null;
 const notifier = new NotifyWatch((e) => {
   if (!settings.notify) return;
   if (e.t === 'app') brain.event('notify', { text: e.text || '' });
-  else if (e.t === 'toast') {
-    brain.event('notify', { text: e.text || '' });
-    toastRect = e.rect; toastAt = Date.now(); toastHit = false;
-    if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
-  } else if (e.t === 'rect') toastRect = e.rect;
-  else if (e.t === 'gone') { toastRect = null; toastCallUntil = 0; }
+  else if (e.t === 'toast') brain.event('notify', { text: e.text || '' });   // solo il commento: nessuna reazione fisica alla notifica
 });
 const brain = new Brain(
   (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
@@ -177,10 +170,6 @@ function world() {
       platforms.push(p);
     }
   }
-  if (toastRect && mode() === 'walk' && settings.windows && process.platform === 'win32') {   // il popup della notifica: una piattaforma
-    const a = screen.screenToDipPoint({ x: toastRect[0], y: toastRect[1] }), b = screen.screenToDipPoint({ x: toastRect[2], y: toastRect[3] });
-    if (a && b && finite(a.x, a.y, b.x, b.y) && b.x - a.x >= 150 && b.y - a.y >= 40) platforms.push({ id: 'toast', toast: true, l: a.x, r: b.x, top: a.y, bottom: b.y });
-  }
   for (const id of [...smooth.keys()]) if (!seen.has(id)) smooth.delete(id);
   return { platforms, bounds, spawn, ds };
 }
@@ -209,7 +198,6 @@ function tickInner() {
   const r = walker.tick(dt, {
     bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
-    goal: Date.now() < toastCallUntil ? 'toast' : null,
     bored: idleMs > 10000 && !listening, activities: settings.activities, cursor: { x: cur.x, y: cur.y },
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
@@ -228,10 +216,6 @@ function tickInner() {
   if (!!over === !!ignoring) { win.setIgnoreMouseEvents(!over, { forward: true }); ignoring = !over; }
 
   lastPose = r;
-  // la notifica entra da destra: se Clawdy è sul suo cammino lo colpisce e lo spinge via a sinistra
-  if (toastRect && !toastHit && now - toastAt < 1200 && !drag && bodyHits(toastRect, r)) {
-    toastHit = true; toastCallUntil = 0; walker.knock(-1, 600); brain.event('knocked', { by: 'toast' });
-  }
   // il menu Start (o ricerca) si apre e lo spara via, lontano dal centro del menu
   const fl = watcher.flyout;
   if (fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
@@ -240,8 +224,6 @@ function tickInner() {
     brain.event('knocked', { by: 'start' });
   }
   lastFlyout = fl;
-  if (r.toastFall) brain.event('toastFall');
-  if (r.landed && r.onToast) brain.event('toastLand');
   if (r.actStart) brain.event('activity', { name: r.actStart });
   if (r.actEnd) brain.event('activityEnd', r.actEnd);
   if (r.jumped && r.activity === 'skate') brain.event('ollie');

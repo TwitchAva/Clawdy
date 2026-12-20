@@ -90,6 +90,7 @@ Clawdy talks in little speech bubbles, and tries hard never to say the same thin
 
 - **Notices what you're doing** — which app you're in, how fast you're typing, the time of day, the season, how long you've been together.
 - **Comments on your music** — the track and the artist.
+- **Comments on notifications** — it names the app that pinged you, and only the app (message text is never read, stored or sent anywhere).
 - **Has moods** — poke it too much and it gets dizzy; leave it alone and it gets bored; it even reminds you to drink water now and then.
 - **Chattiness is yours to control** — chatty, normal, quiet or completely silent.
 
@@ -135,6 +136,7 @@ Right-click Clawdy or use the tray icon to open **Settings** — every change ap
 - Jump onto windows, use all monitors
 - Chattiness level
 - Dance to music · random activities · sleep when idle
+- Comment on notifications
 - Launch automatically when your PC starts
 - System-tray icon
 
@@ -153,7 +155,7 @@ When a new version is out, Clawdy tells you with a bubble and a little yellow ar
 
 That's it. Windows 10 and 11 are supported.
 
-> **Privacy** — Clawdy runs entirely on your PC. It watches global key presses and mouse clicks only to animate itself and never records what you type. The only data it ever looks at is the name of the app in front. Nothing is sent anywhere, apart from the update check against this repository.
+> **Privacy** — Clawdy runs entirely on your PC. It watches global key presses and mouse clicks only to animate itself and never records what you type. The only data it ever looks at is the name of the app in front and the app that sent a notification. Nothing is sent anywhere, apart from the update check against this repository.
 
 <div align="center">
 <br>
