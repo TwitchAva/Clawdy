@@ -7,7 +7,9 @@
 **A tiny, cuddly desktop buddy that lives on your screen — and reacts to everything you do.**
 
 Walks around your desktop, hops onto your windows, dances to your music, comments on what you're up to,
-and takes the occasional nap. Not just when you're coding — all the time.
+and takes the occasional nap.
+
+**No Claude account, no coding agent, no setup — just install it and it works.**
 
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-D77757?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/TwitchAva/Clawdy/releases/latest)
 &nbsp;
@@ -27,6 +29,20 @@ Clawdy is a pixel-art companion with a soft, squishy personality. It sits on top
 <img src="docs/media/scene-notification-ride.gif" alt="Clawdy jumps onto a notification and falls when it slides away" width="780">
 <br><sub>A notification pops up — Clawdy hops on, announces it, and tumbles off when it slides away.</sub>
 </div>
+
+## Not just for Claude
+
+Most Claude-themed buddies only come alive when you're running an AI coding agent: they react to Claude's tool calls and have nothing to do the rest of the time.
+
+**Clawdy is different.** It's a regular desktop companion that reacts to *your computer* — your keyboard, your mouse, the apps you open, the music you play, the notifications you get. You don't need Claude (or any AI tool) installed, signed in, or even running. If you're writing an essay, watching a show, gaming or just browsing, Clawdy is right there with you.
+
+| | Typical Claude buddies | **Clawdy** |
+|---|---|---|
+| Needs Claude / a coding agent running | Yes | **No** |
+| Reacts to | Claude's activity | **Everything you do on your PC** |
+| Keyboard & mouse, system-wide | Rarely | **Yes** |
+| Knows which app you're using | No | **Yes** |
+| Music, notifications, windows | No | **Yes** |
 
 ## Highlights
 
