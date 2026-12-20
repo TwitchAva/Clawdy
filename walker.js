@@ -18,7 +18,7 @@ class Walker {
   knock(dx, up, sp) { this.held = false; this.activity = null; this.follow = null; this.ground = null; this.bounces = 0; this.vx = dx * (sp != null ? sp : 1100 + rnd(0, 500)); this.vy = -(up || 650) - rnd(0, 200); this.dir = dx > 0 ? -1 : 1; this.jumped = true; }
   poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.follow = null; this.jumped = true; } }
 
-  planJump(q) {
+  planJump(q, want) {
     const dy = this.y - q.top;
     if (dy < 4 || dy > REACH) return false;
     const v0 = Math.min(MAXV0, Math.sqrt(2 * G * (dy + 40)));
@@ -26,7 +26,7 @@ class Walker {
     const t = (v0 + Math.sqrt(v0 * v0 - 2 * G * dy)) / G;
     const lo = q.l + 24, hi = q.r - 24;
     if (hi <= lo) return false;
-    const tx = clamp(this.x, lo, hi);
+    const tx = want != null ? clamp(want, lo, hi) : clamp(this.x, lo, hi);
     const vx = (tx - this.x) / t;
     if (Math.abs(vx) > MAXVX) return false;
     this.vx = vx; this.vy = -v0; this.ground = null; this.follow = null; this.jumped = true;
@@ -39,9 +39,10 @@ class Walker {
     const out = [];
     if (!p || !p.floor) return out;
     for (const q of platforms) {
-      if (!q.floor || q.id === p.id || Math.abs(q.top - p.top) > 40) continue;
-      if (Math.abs(q.l - p.r) <= 8) out.push({ x: p.r, q, side: 1 });
-      else if (Math.abs(q.r - p.l) <= 8) out.push({ x: p.l, q, side: -1 });
+      if (!q.floor || q.id === p.id) continue;
+      // monitor attaccato a destra o a sinistra (anche con un po' di gioco o di dislivello fra i due)
+      if (q.l >= p.r - 40 && q.l <= p.r + 40) out.push({ x: p.r, q, side: 1, land: q.l + HALF + 18 });
+      else if (q.r <= p.l + 40 && q.r >= p.l - 40) out.push({ x: p.l, q, side: -1, land: q.r - HALF - 18 });
     }
     return out;
   }
@@ -58,7 +59,13 @@ class Walker {
     this.vx = this.dir * speed;
     for (const sm of this.seams(platforms, p)) {      // sta per attraversare un monitor: salta oltre la giunzione
       if (this.keep && p.id === this.keep && sm.q.id !== this.keep && sm.side === this.dir && Math.abs(sm.x - this.x) < HALF + 10) { this.dir = -this.dir; this.vx = 0; return false; }   // resta dove stai lavorando
-      if (sm.side === this.dir && Math.abs(sm.x - this.x) < HALF + 10 && this.ground) { this.hopTo(sm.x + this.dir * (HALF + 18)); return true; }
+      if (sm.side === this.dir && Math.abs(sm.x - this.x) < HALF + 10 && this.ground) {
+        if (sm.q.top < this.y - 30) {                               // l'altro monitor è più in alto: salto lungo, se non ci arriva torna indietro
+          if (this.planJump(sm.q, sm.land)) return true;
+          this.dir = -this.dir; this.vx = 0; return false;
+        }
+        this.hopTo(sm.land); return true;
+      }
     }
     const nx = this.x + this.vx * dt;
     let blocked = false;
@@ -143,7 +150,7 @@ class Walker {
     if (this.ground && this.ground.floor) {      // fermo o appena atterrato sulla giunzione: fa un saltino da una parte
       const gp = platforms.find((q) => q.id === this.ground.id);
       for (const sm of this.seams(platforms, gp)) {
-        if (Math.abs(sm.x - this.x) < HALF + 4) { const side = Math.sign(this.x - sm.x) || -sm.side; this.hopTo(sm.x + side * (HALF + 18)); break; }
+        if (Math.abs(sm.x - this.x) < HALF + 4) { this.hopTo(sm.x - sm.side * (HALF + 18)); break; }
       }
     }
 
