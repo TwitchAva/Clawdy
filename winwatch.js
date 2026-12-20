@@ -72,14 +72,14 @@ public class WinScan {
         }
       }
       if (!IsWindowVisible(h) || IsIconic(h)) return true;
-      if (h != fgw && pops.Length < 6000) {   // possibili popup (notifiche di qualsiasi app): finestre sempre-in-primo-piano o "tool" di dimensioni da notifica
+      if (h != fgw && pops.Length < 9000) {   // possibili popup (notifiche di qualsiasi app): finestre sempre-in-primo-piano o "tool" di dimensioni da notifica
         uint pp; GetWindowThreadProcessId(h, out pp);
         if (pp != skip) {
           int pk; DwmGetWindowAttribute(h, 14, out pk, 4);
           RECT pr;
           if (pk == 0 && (DwmGetWindowAttribute(h, 9, out pr, 16) == 0 || GetWindowRect(h, out pr))) {
             int pw = pr.R - pr.L, ph = pr.B - pr.T;
-            if (pw >= 250 && pw <= 900 && ph >= 60 && ph <= 520) {
+            if (pw >= 20 && pw <= 1300 && ph >= 20 && ph <= 800) {
               var pc = new StringBuilder(128); GetClassNameW(h, pc, 128);
               pops.Append(h.ToInt64()).Append(",").Append(pr.L).Append(",").Append(pr.T).Append(",").Append(pr.R).Append(",").Append(pr.B).Append(",").Append(pc.ToString().Replace(",", " ")).Append(",").Append(ProcName(pp).Replace(",", " ")).Append(",").Append((GetWindowLong(h, -20) & 0xFFFFFF).ToString("x")).Append(";");
             }

@@ -25,7 +25,9 @@ let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now(), petUntil =
 let music = { playing: false, title: '', artist: '' }, musicSince = 0, overSprite = false, lastFg = '', lastState = 'fall';
 const walker = new Walker();
 const watcher = new WinWatch();
+let lastMediaAt = 0;
 const media = new MediaWatch((m) => {
+  lastMediaAt = Date.now();
   if (m.playing && !music.playing) musicSince = Date.now();
   music = m; brain.event('music', m); sendMusic();
   logErr('media', { app: m.app, type: m.type, kind: m.kind, hasAlbum: m.hasAlbum, playing: m.playing });   // per capire i casi dubbi (senza titoli né artisti)
@@ -63,7 +65,8 @@ let synthStart = 0, hadXaml = false;
 function synthToast() {
   const has = /DesktopWindowXamlSource|NotificationHost/.test(watcher.diag || '');
   const now = Date.now();
-  if (has && !hadXaml && now - synthStart > 6500) { synthStart = now; if (toastLogged < 8) logErr('toast-signal', { diag: (watcher.diag || '').slice(0, 200) }); }
+  if (has && !hadXaml && now - synthStart > 6500 && now - lastMediaAt > 2500) {   // la finestrella compare anche a ogni cambio di brano: quello non è una notifica
+    synthStart = now; if (toastLogged < 8) logErr('toast-signal', { diag: (watcher.diag || '').slice(0, 200) }); }
   hadXaml = has;
   const t = (now - synthStart) / 1000;
   if (!synthStart || t > 5.9) return null;
@@ -80,7 +83,20 @@ const popFirst = new Map();     // finestra -> quando l'abbiamo vista la prima v
 const bootAt = Date.now();
 let popLogged = 0, popSeen = new Set();
 // popup di notifica di qualsiasi app: una finestra piccola che compare (dopo l'avvio) nell'angolo in basso a destra di uno schermo e dura poco
+const newWinSeen = new Set(); let newWinLogged = 0, prevIds = new Set();
+function logNewWindows() {
+  const now = Date.now(), ids = new Set((watcher.pops || []).map((p) => p.id));
+  if (now - bootAt >= 5000) {
+    for (const p of watcher.pops || []) {
+      if (prevIds.has(p.id)) continue;
+      const k = p.cls + '|' + p.proc;
+      if (!newWinSeen.has(k) && newWinLogged++ < 60) { newWinSeen.add(k); logErr('new-window', { cls: p.cls, proc: p.proc, ex: p.ex, rect: [p.l, p.t, p.r, p.b] }); }
+    }
+  }
+  prevIds = ids;
+}
 function popCandidate() {
+  logNewWindows();
   const pops = watcher.pops || [], now = Date.now(), alive = new Set();
   let found = null;
   for (const d of screen.getAllDisplays()) {
