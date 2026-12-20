@@ -15,6 +15,15 @@ public class WinScan {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+  public static string Foreground(uint skip) {
+    IntPtr h = GetForegroundWindow();
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    if (h == IntPtr.Zero || pid == skip) return "";
+    var s = new StringBuilder(256); GetWindowTextW(h, s, 256);
+    return s.ToString().Replace("\t", " ");
+  }
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] static extern int GetWindowTextLengthW(IntPtr h);
@@ -36,10 +45,11 @@ public class WinScan {
       sb.Append(h.ToInt64()).Append(',').Append(r.L).Append(',').Append(r.T).Append(',').Append(r.R).Append(',').Append(r.B).Append(';');
       return true;
     }, IntPtr.Zero);
-    return sb.ToString();
+    return sb.ToString() + "\t" + Foreground(skip);
   }
 }
 "@
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [WinScan]::SetProcessDPIAware() | Out-Null
 while ($true) {
   [Console]::Out.WriteLine([WinScan]::Scan([uint32]$args[0]))
@@ -49,7 +59,7 @@ while ($true) {
 `;
 
 class WinWatch {
-  constructor() { this.rects = []; this.proc = null; this.buf = ''; }
+  constructor() { this.rects = []; this.fg = ''; this.proc = null; this.buf = ''; }
 
   start() {
     if (process.platform !== 'win32') return;
@@ -58,7 +68,7 @@ class WinWatch {
       fs.writeFileSync(file, SCRIPT, 'utf8');
       this.proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, String(process.pid)], { windowsHide: true });
       this.proc.stdout.on('data', (d) => {
-        this.buf += d.toString();
+        this.buf += d.toString('utf8');
         let i;
         while ((i = this.buf.indexOf('\n')) >= 0) { this.parse(this.buf.slice(0, i)); this.buf = this.buf.slice(i + 1); }
       });
@@ -68,7 +78,9 @@ class WinWatch {
   }
 
   parse(line) {
-    this.rects = line.trim().split(';').filter(Boolean).map((s) => {
+    const tab = line.indexOf('\t');
+    this.fg = tab >= 0 ? line.slice(tab + 1).trim() : '';
+    this.rects = (tab >= 0 ? line.slice(0, tab) : line).trim().split(';').filter(Boolean).map((s) => {
       const [id, l, t, r, b] = s.split(',');
       return { id, l: +l, t: +t, r: +r, b: +b };
     });

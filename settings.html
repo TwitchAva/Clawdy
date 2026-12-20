@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Clawdy Settings</title>
+<style>
+  :root { --o:#D77757; --bg:#FAF9F5; --ink:#3d3929; --mut:#83827d; }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,sans-serif;padding:20px 22px}
+  h1{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px} h1 i{display:inline-block;width:18px;height:12px;background:var(--o)}
+  .sub{color:var(--mut);margin-bottom:16px;font-size:12px}
+  fieldset{border:0;border-top:1px solid #e6e2d6;margin:0 0 14px;padding:12px 0 0}
+  legend{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding-right:8px}
+  label{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer} input{accent-color:var(--o)}
+  select{width:100%;padding:6px;border:1px solid #d8d3c3;border-radius:6px;background:#fff;font:inherit}
+  button{background:var(--o);color:#fff;border:0;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer;margin-right:6px}
+  button.sec{background:#e9e5d8;color:var(--ink)} .foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px;color:var(--mut);font-size:12px}
+</style></head><body>
+<h1><i></i>Clawdy</h1><div class="sub">Changes apply instantly.</div>
+<fieldset><legend>Where can Clawdy go?</legend>
+  <label><input type="radio" name="area" value="screen"> Whole screen &amp; windows</label>
+  <label><input type="radio" name="area" value="floor"> Taskbar only</label>
+  <label><input type="radio" name="area" value="desk"> Fixed desk (bongo cat mode)</label>
+  <label><input type="checkbox" id="multi"> Use all monitors</label>
+</fieldset>
+<fieldset><legend>Personality</legend>
+  <label style="display:block">Talkativeness<select id="chat"><option value="chatty">Chatty</option><option value="normal">Normal</option><option value="quiet">Quiet</option><option value="silent">Silent (no speech bubbles)</option></select></label>
+  <label><input type="checkbox" id="dance"> Dance when music is playing</label>
+  <label><input type="checkbox" id="sleep"> Fall asleep after 20 s of inactivity</label>
+  <label><input type="checkbox" id="notify"> Comment on notifications (app name only)</label>
+</fieldset>
+<div class="foot"><span id="ver"></span><span><button class="sec" id="upd">Check for updates</button><button id="quit">Quit Clawdy</button></span></div>
+<script>
+const $ = (s) => document.querySelector(s);
+api.getSettings().then(({ settings: s, version }) => {
+  document.querySelector(`input[name=area][value=${s.area}]`).checked = true;
+  $('#multi').checked = s.multi; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify;
+  $('#ver').textContent = 'Version ' + version;
+});
+document.querySelectorAll('input[name=area]').forEach((e) => e.onchange = () => api.setSetting('area', e.value));
+$('#multi').onchange = (e) => api.setSetting('multi', e.target.checked);
+$('#chat').onchange = (e) => api.setSetting('chat', e.target.value);
+$('#dance').onchange = (e) => api.setSetting('dance', e.target.checked);
+$('#sleep').onchange = (e) => api.setSetting('sleep', e.target.checked);
+$('#notify').onchange = (e) => api.setSetting('notify', e.target.checked);
+$('#upd').onclick = () => api.checkUpdates(); $('#quit').onclick = () => api.quit();
+</script></body></html>

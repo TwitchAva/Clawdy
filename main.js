@@ -1,26 +1,58 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { Walker } = require('./walker');
+const { Brain } = require('./brain');
 const { WinWatch } = require('./winwatch');
+const { MediaWatch } = require('./media');
+const { NotifyWatch } = require('./notify');
 
 let uIOhook = null;
 try { ({ uIOhook } = require('uiohook-napi')); }
 catch (e) { console.error('uiohook-napi non disponibile, niente input globale:', e.message); }
 
-const SIZES = { walk: { width: 120, height: 90 }, desk: { width: 240, height: 192 } };
-const FEET = { x: 60, y: 84 }; // punto dei piedi dentro la finestra in modalità cammina
+const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
+const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
+const DEFAULTS = { area: 'screen', multi: true, chat: 'normal', dance: true, sleep: true, notify: true };
 
-let win, tray, mode = 'walk', clickThrough = false;
+let settings = { ...DEFAULTS };
+let win, tray, settingsWin;
+let modeNow = null, ignoring = null, drag = null;
+let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now(), petUntil = 0, wasFalling = false;
+let music = { playing: false, title: '', artist: '' }, lastFg = '', lastState = 'fall';
 const walker = new Walker();
 const watcher = new WinWatch();
-let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now();
+const media = new MediaWatch((m) => { music = m; brain.event('music', m); sendMusic(); });
+const notifier = new NotifyWatch((text) => { if (settings.notify) brain.event('notify', { text }); });
+const brain = new Brain(
+  (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
+  (emote) => send('emote', emote),
+);
 
+const mode = () => (settings.area === 'desk' ? 'desk' : 'walk');
+const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); };
+const sendMusic = () => send('music', music.playing && settings.dance);
+
+// ---- impostazioni ----
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {} }
+function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch {} }
+function setSetting(k, v) {
+  if (!(k in DEFAULTS)) return;
+  const before = mode();
+  settings[k] = v; saveSettings();
+  brain.setChat(settings.chat);
+  if (mode() !== before) createWindow();
+  sendMusic();
+}
+
+// ---- finestra ----
 function createWindow() {
-  const wa = screen.getPrimaryDisplay().workArea;
-  const size = SIZES[mode];
+  if (win && !win.isDestroyed()) win.destroy();
+  modeNow = mode(); ignoring = null; drag = null;
+  const wa = screen.getPrimaryDisplay().workArea, size = SIZES[modeNow];
   win = new BrowserWindow({
-    ...size,
-    x: wa.x + wa.width - size.width - 20, y: wa.y + wa.height - size.height - 10,
+    ...size, x: wa.x + wa.width - size.width - 20, y: wa.y + wa.height - size.height - 10,
     transparent: true, frame: false, resizable: false, hasShadow: false,
     alwaysOnTop: true, skipTaskbar: true, focusable: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
@@ -28,105 +60,146 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile('index.html');
-  win.webContents.on('did-finish-load', () => win.webContents.send('mode', mode));
-  if (mode === 'walk') win.setIgnoreMouseEvents(true, { forward: true });
-  else if (clickThrough) win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.on('did-finish-load', () => { send('mode', modeNow); sendMusic(); });
+  if (modeNow === 'walk') { win.setIgnoreMouseEvents(true, { forward: true }); ignoring = true; }
 }
 
-function setMode(m) {
-  if (m === mode) return;
-  mode = m;
-  if (win && !win.isDestroyed()) win.destroy();
-  createWindow();
-  tray.setContextMenu(menu());
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 380, height: 520, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  settingsWin.setMenu(null);
+  settingsWin.loadFile('settings.html');
 }
 
-function menu() {
-  return Menu.buildFromTemplate([
-    { label: 'Cammina sul desktop', type: 'radio', checked: mode === 'walk', click: () => setMode('walk') },
-    { label: 'Scrivania fissa', type: 'radio', checked: mode === 'desk', click: () => setMode('desk') },
-    { type: 'separator' },
-    { label: 'Click-through (solo scrivania)', type: 'checkbox', checked: clickThrough, enabled: mode === 'desk',
-      click: (i) => { clickThrough = i.checked; win.setIgnoreMouseEvents(clickThrough, { forward: true }); } },
-    { label: 'Controlla aggiornamenti', click: () => checkUpdates(true) },
-    { label: `Versione ${app.getVersion()}`, enabled: false },
-    { type: 'separator' },
-    { label: 'Esci', role: 'quit' },
-  ]);
-}
+const menu = () => Menu.buildFromTemplate([
+  { label: 'Settings…', click: openSettings },
+  { type: 'separator' },
+  { label: 'Quit', click: () => app.quit() },
+]);
 
-// ---- finestre come piattaforme ----
-function buildPlatforms(wa) {
-  const floor = { id: 'floor', l: wa.x, r: wa.x + wa.width, top: wa.y + wa.height, bottom: 1e6 };
-  const out = [floor];
-  if (process.platform !== 'win32') return out;
-  for (const w of watcher.rects) {
-    const a = screen.screenToDipPoint({ x: w.l, y: w.t });
-    const b = screen.screenToDipPoint({ x: w.r, y: w.b });
-    const p = { id: w.id, l: a.x, r: b.x, top: a.y, bottom: b.y };
-    const pw = p.r - p.l, ph = p.bottom - p.top;
-    if (pw < 160 || ph < 60) continue;
-    if (pw >= wa.width * 0.95 && ph >= wa.height * 0.9) continue; // finestre a schermo intero
-    if (p.top < wa.y + 40 || p.top > wa.y + wa.height - 20) continue; // non raggiungibili / sotto il pavimento
-    if (p.r < wa.x || p.l > wa.x + wa.width) continue;
-    out.push(p);
+// ---- piattaforme: pavimenti (schermi) + finestre ----
+function world() {
+  const all = screen.getAllDisplays(), primary = screen.getPrimaryDisplay();
+  const ds = settings.multi ? all : [primary];
+  const platforms = ds.map((d) => ({ id: 'floor:' + d.id, floor: true, l: d.workArea.x, r: d.workArea.x + d.workArea.width, top: d.workArea.y + d.workArea.height, bottom: 1e6 }));
+  const x0 = Math.min(...ds.map((d) => d.workArea.x)), y0 = Math.min(...ds.map((d) => d.workArea.y));
+  const x1 = Math.max(...ds.map((d) => d.workArea.x + d.workArea.width)), y1 = Math.max(...ds.map((d) => d.workArea.y + d.workArea.height));
+  const bounds = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  const spawn = { x: primary.workArea.x + primary.workArea.width - 150, y: primary.workArea.y };
+  if (settings.area === 'screen' && process.platform === 'win32') {
+    for (const w of watcher.rects) {
+      const a = screen.screenToDipPoint({ x: w.l, y: w.t }), b = screen.screenToDipPoint({ x: w.r, y: w.b });
+      const p = { id: w.id, l: a.x, r: b.x, top: a.y, bottom: b.y };
+      const d = ds.find((d) => (p.l + p.r) / 2 >= d.bounds.x && (p.l + p.r) / 2 < d.bounds.x + d.bounds.width);
+      if (!d) continue;
+      const wa = d.workArea, pw = p.r - p.l, ph = p.bottom - p.top;
+      if (pw < 160 || ph < 60) continue;
+      if (pw >= wa.width * 0.95 && ph >= wa.height * 0.9) continue;
+      if (p.top < wa.y + 40 || p.top > wa.y + wa.height - 20) continue;
+      platforms.push(p);
+    }
   }
-  return out;
+  return { platforms, bounds, spawn, ds };
 }
 
 function tick() {
-  if (mode !== 'walk' || !win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed()) return;
   const now = Date.now();
   const dt = Math.min(0.05, (now - lastTick) / 1000); lastTick = now;
-  const wa = screen.getPrimaryDisplay().workArea;
+  brain.t += 0; // il tempo del cervello avanza nel suo tick
+  if (modeNow !== 'walk') { brain.tick(dt, { state: 'bongo', dancing: false }); return; }
+
+  const wd = world();
+  const cur = screen.getCursorScreenPoint();
+  if (drag) {
+    const p = { x: cur.x - drag.ox, y: cur.y - drag.oy, t: now };
+    if (Math.hypot(cur.x - drag.sx, cur.y - drag.sy) > 6) drag.moved = true;
+    if (drag.moved) { walker.hold(p.x, p.y); drag.samples.push(p); drag.samples = drag.samples.filter((s) => now - s.t < 120); }
+  }
+  const idleMs = now - lastActivity;
+  const dancing = music.playing && settings.dance;
   const r = walker.tick(dt, {
-    wa: { x: wa.x, y: wa.y, w: wa.width, h: wa.height },
-    platforms: buildPlatforms(wa),
-    typing: now - lastTyping < 2500,
-    asleep: now - lastActivity > 45000,
+    bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
+    typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
+    asleep: settings.sleep && !dancing && idleMs > 20000,
   });
   win.setPosition(Math.round(r.x - FEET.x), Math.round(r.y - FEET.y));
-  win.webContents.send('pose', r);
+
+  // bolla: la tiene dentro lo schermo
+  const d = screen.getDisplayNearestPoint({ x: r.x, y: r.y }).bounds;
+  let shift = 0;
+  if (r.x - 110 < d.x) shift = d.x - (r.x - 110); else if (r.x + 110 > d.x + d.width) shift = d.x + d.width - (r.x + 110);
+  send('pose', { ...r, shift: Math.max(-80, Math.min(80, shift)) });
+
+  // il mouse "vede" Clawdy solo quando gli è sopra (altrimenti i click passano al desktop)
+  const over = drag || (Math.abs(cur.x - r.x) < 42 && cur.y > r.y - 52 && cur.y < r.y + 6);
+  if (!!over === !!ignoring) { win.setIgnoreMouseEvents(!over, { forward: true }); ignoring = !over; }
+
+  if (r.landed) brain.event('landed', { impact: r.impact, onWindow: r.onWindow });
+  if (r.state === 'fall' && !wasFalling && r.vy > 700) brain.event('falling');
+  wasFalling = r.state === 'fall';
+  lastState = r.state;
+  brain.tick(dt, { state: r.state, dancing });
+  if (watcher.fg !== lastFg) { lastFg = watcher.fg; if (lastFg) brain.event('fg', { title: lastFg }); }
 }
 
 // ---- input globale ----
 function startHook() {
   if (!uIOhook) return;
-  const send = (ev) => {
+  const touch = (ev) => {
+    const was = lastState === 'sleep';
     lastActivity = Date.now();
     if (ev.t === 'key' || ev.t === 'click') lastTyping = lastActivity;
-    if (win && !win.isDestroyed()) win.webContents.send('input', ev);
+    if (was) brain.event('wake');
+    if (ev.t === 'key' || ev.t === 'click') brain.event(ev.t);
+    send('input', ev);
   };
   let lastMove = 0;
-  uIOhook.on('keydown', () => send({ t: 'key' }));
-  uIOhook.on('mousedown', (e) => send({ t: 'click', b: e.button }));
-  uIOhook.on('wheel', (e) => send({ t: 'wheel', d: e.rotation }));
+  uIOhook.on('keydown', () => touch({ t: 'key' }));
+  uIOhook.on('mousedown', (e) => touch({ t: 'click', b: e.button }));
+  uIOhook.on('mouseup', () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.moved) { // click senza trascinare: salto e animazione
+      walker.poke();
+      const e = ['spin', 'flip', 'cheer', 'wave', 'bounce3', 'surprise'][Math.floor(Math.random() * 6)];
+      brain.event('poked', { emote: e });
+    } else {
+      const s = d.samples;
+      let vx = 0, vy = 0;
+      if (s.length > 1) { const a = s[0], z = s[s.length - 1], t = Math.max(0.03, (z.t - a.t) / 1000); vx = (z.x - a.x) / t; vy = (z.y - a.y) / t; }
+      walker.release(vx, vy);
+    }
+  });
+  uIOhook.on('wheel', (e) => touch({ t: 'wheel', d: e.rotation }));
   uIOhook.on('mousemove', (e) => {
     const now = Date.now();
     if (now - lastMove < 33 || !win || win.isDestroyed()) return;
     lastMove = now;
     const b = win.getBounds();
     const scale = process.platform === 'win32' ? screen.getPrimaryDisplay().scaleFactor : 1;
-    send({ t: 'move', dx: e.x / scale - (b.x + b.width / 2), dy: e.y / scale - (b.y + b.height / 2) });
+    touch({ t: 'move', dx: e.x / scale - (b.x + b.width / 2), dy: e.y / scale - (b.y + b.height / 2) });
   });
   uIOhook.start();
 }
 
 // ---- aggiornamenti automatici (GitHub Releases) ----
 function checkUpdates(manual) {
-  if (!app.isPackaged) { if (manual) dialog.showMessageBox({ message: 'Gli aggiornamenti funzionano solo nella versione installata.' }); return; }
+  if (!app.isPackaged) { if (manual) dialog.showMessageBox({ message: 'Updates only work in the installed version.' }); return; }
   try {
     const { autoUpdater } = require('electron-updater');
     if (!checkUpdates.ready) {
       checkUpdates.ready = true;
       autoUpdater.on('update-downloaded', (info) => {
-        dialog.showMessageBox({
-          type: 'info', buttons: ['Riavvia ora', 'Più tardi'], defaultId: 0,
-          message: `Clawdy ${info.version} è pronto.`, detail: 'Riavvia per aggiornare.',
-        }).then((r) => { if (r.response === 0) autoUpdater.quitAndInstall(); });
+        dialog.showMessageBox({ type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, message: `Clawdy ${info.version} is ready.`, detail: 'Restart to update.' })
+          .then((r) => { if (r.response === 0) autoUpdater.quitAndInstall(); });
       });
-      autoUpdater.on('update-not-available', () => { if (checkUpdates.manual) dialog.showMessageBox({ message: 'Hai già l\'ultima versione.' }); });
-      autoUpdater.on('error', (e) => { console.error('updater:', e); if (checkUpdates.manual) dialog.showMessageBox({ type: 'error', message: 'Controllo aggiornamenti non riuscito.', detail: String(e && e.message || e) }); });
+      autoUpdater.on('update-not-available', () => { if (checkUpdates.manual) dialog.showMessageBox({ message: "You're on the latest version." }); });
+      autoUpdater.on('error', (e) => { console.error('updater:', e); if (checkUpdates.manual) dialog.showMessageBox({ type: 'error', message: 'Update check failed.', detail: String((e && e.message) || e) }); });
     }
     checkUpdates.manual = !!manual;
     autoUpdater.checkForUpdates();
@@ -136,16 +209,29 @@ function checkUpdates(manual) {
 if (!app.requestSingleInstanceLock()) app.quit();
 
 app.whenReady().then(() => {
+  loadSettings();
+  brain.setChat(settings.chat);
   createWindow();
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 }));
   tray.setToolTip('Clawdy');
   tray.setContextMenu(menu());
+  tray.on('double-click', openSettings);
   ipcMain.on('menu', () => menu().popup({ window: win }));
-  watcher.start();
-  startHook();
+  ipcMain.on('press', () => {
+    const cur = screen.getCursorScreenPoint();
+    drag = { sx: cur.x, sy: cur.y, ox: cur.x - walker.x, oy: cur.y - walker.y, moved: false, samples: [] };
+    brain.event('held');
+  });
+  ipcMain.on('petted', () => { petUntil = Date.now() + 1800; brain.event('petted'); });
+  ipcMain.handle('settings:get', () => ({ settings, version: app.getVersion() }));
+  ipcMain.handle('settings:set', (_e, k, v) => { setSetting(k, v); return settings; });
+  ipcMain.on('update:check', () => checkUpdates(true));
+  ipcMain.on('app:quit', () => app.quit());
+  watcher.start(); media.start(); notifier.start(); startHook();
+  brain.start();
   setInterval(tick, 16);
   setTimeout(() => checkUpdates(false), 5000);
   setInterval(() => checkUpdates(false), 6 * 3600 * 1000);
 });
-app.on('will-quit', () => { try { uIOhook && uIOhook.stop(); } catch {} watcher.stop(); });
-app.on('window-all-closed', (e) => { /* resta vivo: il cambio modalità ricrea la finestra */ });
+app.on('will-quit', () => { try { uIOhook && uIOhook.stop(); } catch {} watcher.stop(); media.stop(); notifier.stop(); });
+app.on('window-all-closed', () => { /* resta vivo: il cambio modalità ricrea la finestra */ });

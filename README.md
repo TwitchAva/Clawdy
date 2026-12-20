@@ -5,12 +5,13 @@ Buddy da desktop stile bongo cat. Cammina sul desktop, salta sulle finestre e re
 ## Installazione (Windows)
 Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) e avvialo. Se Clawdy è già installato, l'installer lo aggiorna. Una volta installato, si aggiorna da solo quando esce una nuova release.
 
-## Comportamento
-- Cammina, si ferma, dorme dopo 45 s senza input.
-- Le finestre aperte sono piattaforme: ci salta sopra, ci cammina, cade dai bordi, e viene portato in giro se sposti la finestra. I loro lati sono muri.
-- Quando scrivi o clicchi si ferma, sale una scrivania e picchia i tasti.
-- Scrittura veloce: occhi socchiusi, saltelli, cuoricini. Gli occhi seguono il cursore.
-- Tasto destro sull'icona nella tray: "Cammina sul desktop" / "Scrivania fissa", controllo aggiornamenti, esci.
+## Cosa fa
+- Cammina sul desktop, su tutti i monitor, e salta sulle finestre aperte (pavimenti e muri).
+- Si può trascinare e lanciare; un click lo fa saltare con un'animazione; passandoci sopra il mouse avanti e indietro lo accarezzi.
+- Balla con le cuffie quando c'è musica (Windows) e commenta il brano.
+- Commenta (in inglese, con fumetti) cosa fai: app in uso, scrittura veloce, notifiche, ore del giorno.
+- Dopo 20 s di inattività dorme e si sveglia di soprassalto.
+- Tasto destro o icona nella tray: **Settings…** e **Quit**.
 
 ## Sviluppo
     npm install
@@ -18,6 +19,6 @@ Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) 
     npm run dist     # installer (su Windows)
 
 ## Pubblicare una release
-Alza `version` in `package.json` e fai push su `main`: GitHub Actions costruisce l'installer e crea la release `vX.Y.Z` da sola (se quella versione esiste già, non fa nulla).
+Alza `version` in `package.json` e fai push su `main` (per ricostruire la stessa versione scrivi `[republish]` nel messaggio del commit): GitHub Actions costruisce l'installer e crea la release `vX.Y.Z` da sola (se quella versione esiste già, non fa nulla).
 
 Note: su macOS serve il permesso Accessibilità; su Linux serve X11. Le finestre come piattaforme funzionano solo su Windows.

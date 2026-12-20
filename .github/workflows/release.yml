@@ -14,6 +14,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Sovrascrivi la release se il commit contiene [republish]
+        if: contains(github.event.head_commit.message, '[republish]')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release delete "v$V" --cleanup-tag --yes || true
       - name: Controlla se la versione è già pubblicata
         id: v
         shell: bash

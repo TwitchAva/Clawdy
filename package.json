@@ -23,10 +23,14 @@
     "files": [
       "main.js",
       "walker.js",
+      "brain.js",
+      "media.js",
+      "notify.js",
       "winwatch.js",
       "renderer.js",
       "preload.js",
       "index.html",
+      "settings.html",
       "assets/**",
       "package.json"
     ],

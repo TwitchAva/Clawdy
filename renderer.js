@@ -1,15 +1,17 @@
-// Clawdy: sprite squadrato come l'originale, movimenti morbidi (molle, squash & stretch).
+// Clawdy: sprite squadrato come l'originale, movimenti morbidi (molle, squash & stretch), emozioni e fumetti.
 const U = 6;
 const c = document.getElementById('c'), ctx = c.getContext('2d');
 let mode = 'desk';
-const SIZE = { desk: [240, 192], walk: [120, 90] };
-function setMode(m) { mode = m; c.width = SIZE[m][0]; c.height = SIZE[m][1]; }
+const SIZE = { desk: [240, 192], walk: [220, 140] };
+const FEET = { x: 110, y: 134 };
+function setMode(m) { mode = m; c.width = SIZE[m][0]; c.height = SIZE[m][1]; document.body.className = m; }
 setMode('desk');
 
 const COL = {
   body: '#D77757', eye: '#141211',
   deskTop: '#b08a5e', deskFront: '#7d5f40', kb: '#34343a', key: '#5a5a63', keyHit: '#f5e6c8',
   mouse: '#e8e4dc', mouseHit: '#ffd166', ring: '#ffd166', zzz: '#ffffff', heart: '#ff6b8a',
+  phones: '#2b2b30', cups: '#55555f', note: '#ffd166', mark: '#ffcc33',
 };
 
 const S = {
@@ -19,15 +21,48 @@ const S = {
   blinkP: 0, blinkT: 0, nextBlink: 2,
   side: 0, keyTimes: [], flashKey: [], clickFx: 0, scrollFx: 0,
   lastAct: performance.now(), lastKey: -1e9, wasSleeping: false, t: 0,
-  dir: 1, state: 'idle', phase: 0, scene: 1,
+  dir: 1, state: 'idle', phase: 0, scene: 1, shift: 0,
+  emote: null, music: false, notes: [], bubble: null, pet: 0, petCool: 0,
 };
 
+// ---------- emozioni ----------
+const EMOTES = { wave: 1.7, spin: 0.7, flip: 0.85, stretch: 1.7, lookaround: 2.2, bounce3: 1.2, sneeze: 1.3, nod: 1.0, sit: 3.5, surprise: 1.3, love: 2.6, cheer: 1.6, shake: 0.7 };
+function playEmote(name) { if (EMOTES[name]) S.emote = { name, t0: performance.now(), dur: EMOTES[name] * 1000 }; }
+
+function emoteMods(now) {
+  const m = { hop: 0, rot: 0, sxm: 1, sym: 1, flip: 1, lean: 0, aL: null, aR: null, eyes: 1, look: null, mark: null, hearts: false, squint: false, legs: 1 };
+  const e = S.emote;
+  if (e) {
+    const p = (now - e.t0) / e.dur;
+    if (p >= 1) S.emote = null;
+    else {
+      const t = (now - e.t0) / 1000;
+      switch (e.name) {
+        case 'wave': m.aR = -5 + Math.sin(t * 14) * 1.6; m.lean = -0.02; break;
+        case 'spin': m.flip = Math.cos(p * Math.PI * 2); m.hop = Math.sin(p * Math.PI) * 1.2; break;
+        case 'flip': m.rot = -p * Math.PI * 2 * S.dir; m.hop = Math.sin(p * Math.PI) * 5; m.sym = 1 + Math.sin(p * Math.PI) * 0.1; break;
+        case 'stretch': { const k = Math.sin(p * Math.PI); m.sym = 1 + 0.18 * k; m.sxm = 1 - 0.05 * k; m.aL = -6 * k; m.aR = -6 * k; m.squint = k > 0.4; break; }
+        case 'lookaround': m.look = Math.sin(t * 4) * 1.1; break;
+        case 'bounce3': { const k = Math.abs(Math.sin(p * Math.PI * 3)); m.hop = k * 2.6; m.sym = 1 + (k - 0.5) * 0.06; break; }
+        case 'sneeze': if (p < 0.55) { m.lean = -0.1 * (p / 0.55); m.sym = 1 + 0.08 * (p / 0.55); m.squint = true; } else { const k = (p - 0.55) / 0.45; m.hop = Math.sin(k * Math.PI) * 2; m.lean = 0.12 * (1 - k); m.sxm = 1.08; } break;
+        case 'nod': m.sym = 1 - 0.07 * Math.abs(Math.sin(p * Math.PI * 3)); m.squint = true; break;
+        case 'sit': { const k = Math.min(1, p * 6, (1 - p) * 6); m.sym = 1 - 0.2 * k; m.sxm = 1 + 0.08 * k; m.legs = 1 - k * 0.5; m.aL = 2 * k; m.aR = 2 * k; break; }
+        case 'surprise': { const k = Math.max(0, 1 - p * 3); m.hop = Math.sin(Math.min(1, p * 4) * Math.PI) * 3; m.sym = 1 + 0.12 * k; m.eyes = 1.35; m.mark = '!'; m.aL = -4 * (1 - p); m.aR = -4 * (1 - p); break; }
+        case 'love': m.squint = true; m.hearts = true; m.hop = Math.abs(Math.sin(t * 6)) * 0.5; m.lean = Math.sin(t * 25) * 0.012; break;
+        case 'cheer': m.aL = -5 + Math.sin(t * 16) * 1.5; m.aR = -5 - Math.sin(t * 16) * 1.5; m.hop = Math.abs(Math.sin(p * Math.PI * 4)) * 2; m.squint = true; break;
+        case 'shake': m.lean = Math.sin(t * 40) * 0.07; m.eyes = 1.2; break;
+      }
+    }
+  }
+  return m;
+}
+
+// ---------- eventi ----------
 function handle(ev) {
   const now = performance.now();
   S.lastAct = now;
   if (ev.t === 'key') {
-    S.lastKey = now;
-    S.side ^= 1;
+    S.lastKey = now; S.side ^= 1;
     const a = S.side ? S.l : S.r;
     a.v = 0.55; a.hold = 0.09; a.x = S.side ? 10.5 + Math.random() * 2.5 : 26.5 + Math.random() * 2.5;
     S.bv += 16; S.lean = S.side ? -0.05 : 0.05;
@@ -43,15 +78,33 @@ function handle(ev) {
     S.lookX = (ev.dx / n) * k; S.lookY = (ev.dy / n) * k;
   }
 }
+function say(text, ms) { S.bubble = { text, t0: performance.now(), dur: ms || 3000 }; }
 
 if (window.api) {
   window.api.onInput(handle);
   window.api.onMode(setMode);
+  window.api.onSay((s) => say(s.text, s.ms));
+  window.api.onEmote(playEmote);
+  window.api.onMusic((on) => { S.music = !!on; });
   window.api.onPose((p) => {
-    S.dir = p.dir; S.state = p.state;
+    S.dir = p.dir; S.state = p.state; S.shift = p.shift || 0;
     if (p.landed) S.bv += Math.min(26, 8 + p.impact / 60);
     if (p.jumped) S.bv -= 14;
   });
+  // carezze: muovi il mouse avanti e indietro sopra Clawdy; trascina/clicca con il tasto sinistro
+  let lastX = null, acc = 0, lastMoveT = 0;
+  c.addEventListener('mousedown', (e) => { if (e.button === 0 && mode === 'walk') window.api.press(); });
+  c.addEventListener('mousemove', (e) => {
+    if (mode !== 'walk' || e.buttons) { lastX = null; return; }
+    const now = performance.now();
+    if (now - lastMoveT > 400) acc = 0;
+    lastMoveT = now;
+    if (lastX !== null) acc += Math.abs(e.clientX - lastX) + Math.abs(e.movementY || 0) * 0.5;
+    lastX = e.clientX;
+    S.lastAct = now;
+    if (acc > 260 && now > S.petCool) { acc = 0; S.petCool = now + 2500; playEmote('love'); window.api.petted(); }
+  });
+  c.addEventListener('mouseleave', () => { lastX = null; acc = 0; });
 }
 const q = new URLSearchParams(location.search);
 if (q.get('demo') || !window.api) {
@@ -63,77 +116,141 @@ if (q.get('demo') || !window.api) {
 if (q.get('mode')) setMode(q.get('mode'));
 if (q.get('state')) S.state = q.get('state');
 if (q.get('dir')) S.dir = +q.get('dir');
+if (q.get('music')) S.music = true;
+if (q.get('say')) say(q.get('say'), 60000);
+if (q.get('emote')) setTimeout(() => playEmote(q.get('emote')), 50);
 addEventListener('contextmenu', (e) => { e.preventDefault(); window.api && window.api.menu(); });
 
+// ---------- disegno ----------
 const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x * U, y * U, w * U, h * U); };
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
 const heart = (x, y) => HEART.forEach((row, j) => [...row].forEach((ch, i) => ch === '#' && r(x + i, y + j, 1, 1, COL.heart)));
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (x) => 1 - Math.pow(1 - x, 3);
 
-// Sistema di coordinate: in "walk" i piedi (grid 20,23) vanno a (60,84) a metà scala, e si specchia con la direzione.
 function base(flip) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (mode === 'walk') {
-    ctx.translate(60, 84);
+    ctx.translate(FEET.x, FEET.y);
     ctx.scale(0.5 * (flip ? S.dir : 1), 0.5);
     ctx.translate(-20 * U, -23 * U);
   }
 }
 
-function arm(a, sx, restX, hand, restDy) {
+function arm(a, sx, restX, hand, restDy, over) {
   const e = ease(Math.min(1, a.v));
-  const hx = lerp(restX, hand, e), hy = lerp(14.5 + restDy, 21.5, e);
+  const rest = over != null ? over : restDy;
+  const hx = lerp(restX, hand, e), hy = lerp(14.5 + rest, 21.5, e);
   ctx.strokeStyle = COL.body; ctx.lineWidth = 3 * U; ctx.lineCap = 'butt';
   ctx.beginPath(); ctx.moveTo(sx * U, 14.5 * U); ctx.lineTo(hx * U, hy * U); ctx.stroke();
   if (e > 0.6) r(hx - 1.5, hy - 1, 3, 2.5, COL.body);
 }
 
+function wrap(text, maxW) {
+  const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawBubble(now) {
+  const b = S.bubble;
+  if (!b) return;
+  const age = now - b.t0;
+  if (age > b.dur) { S.bubble = null; return; }
+  const a = Math.min(1, age / 180, (b.dur - age) / 300);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const walk = mode === 'walk';
+  const font = walk ? 'bold 12px "Segoe UI", system-ui, sans-serif' : 'bold 11px "Segoe UI", system-ui, sans-serif';
+  ctx.font = font; ctx.textBaseline = 'top';
+  const maxW = (walk ? 176 : 196);
+  const lines = wrap(b.text, maxW);
+  const lh = 15, padX = 9, padY = 6;
+  const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width))) + padX * 2, h = lines.length * lh + padY * 2;
+  const cx = (walk ? FEET.x : 120) + S.shift * 0.9;
+  const tailY = FEET.y - 52, top = walk ? tailY - 7 - h : 4;
+  const x = Math.round(Math.max(4, Math.min(c.width - w - 4, cx - w / 2)));
+  const y = Math.round(top + (1 - ease(a)) * 6);
+  ctx.globalAlpha = a;
+  const px = (X, Y, W, H, col) => { ctx.fillStyle = col; ctx.fillRect(X, Y, W, H); };
+  // bordo + riempimento "a pixel" con angoli tagliati
+  px(x + 2, y, w - 4, h, COL.body); px(x, y + 2, w, h - 4, COL.body); px(x + 1, y + 1, w - 2, h - 2, COL.body);
+  px(x + 3, y + 1, w - 6, h - 2, '#FAF9F5'); px(x + 1, y + 3, w - 2, h - 6, '#FAF9F5'); px(x + 2, y + 2, w - 4, h - 4, '#FAF9F5');
+  // codina
+  const tx = Math.round(Math.max(x + 8, Math.min(x + w - 14, cx - 3)));
+  px(tx, y + h - 1, 7, 2, '#FAF9F5'); px(tx + 1, y + h + 1, 5, 2, '#FAF9F5'); px(tx + 2, y + h + 3, 3, 2, '#FAF9F5');
+  px(tx - 1, y + h - 1, 1, 2, COL.body); px(tx + 7, y + h - 1, 1, 2, COL.body); px(tx, y + h + 1, 1, 2, COL.body); px(tx + 6, y + h + 1, 1, 2, COL.body);
+  px(tx + 1, y + h + 3, 1, 2, COL.body); px(tx + 5, y + h + 3, 1, 2, COL.body); px(tx + 2, y + h + 5, 3, 1, COL.body);
+  ctx.fillStyle = '#3d3929';
+  lines.forEach((l, i) => ctx.fillText(l, x + padX, y + padY + i * lh));
+  ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+}
+
 function draw(now) {
   const walk = mode === 'walk';
   const sleeping = walk ? S.state === 'sleep' : (now - S.lastAct) / 1000 > 20;
+  const held = walk && S.state === 'held';
   const airborne = walk && (S.state === 'jump' || S.state === 'fall');
   const walking = walk && S.state === 'walk';
+  const dancing = walk ? S.state === 'dance' : false;
   S.keyTimes = S.keyTimes.filter((t) => now - t < 1000);
   const happy = S.keyTimes.length >= 6;
+  const em = emoteMods(now);
+
+  // balli: 4 mosse che ruotano ogni 6 secondi
+  let dHop = 0, dLean = 0, dAL = null, dAR = null, dFlip = 1;
+  if (dancing) {
+    const mv = Math.floor(S.t / 6) % 4, bt = S.t * Math.PI * 4;
+    if (mv === 0) { dHop = Math.abs(Math.sin(bt / 2)) * 1.6; dAL = Math.sin(bt / 2) * 2.5; dAR = -Math.sin(bt / 2) * 2.5; }
+    else if (mv === 1) { dLean = Math.sin(bt / 4) * 0.1; dHop = Math.abs(Math.sin(bt / 4)) * 0.6; dAL = -3 + Math.sin(bt / 2); dAR = 1; }
+    else if (mv === 2) { dHop = Math.abs(Math.sin(bt / 2)) * 1.2; dAL = -6 + Math.sin(bt) * 1.5; dAR = -6 - Math.sin(bt) * 1.5; }
+    else { dFlip = Math.cos(S.t * 4); dHop = Math.abs(Math.sin(S.t * 4)) * 0.8; dAL = -4; dAR = -4; }
+  }
 
   const breath = Math.sin(S.t * (sleeping ? 1.6 : 2.4)) * (sleeping ? 0.03 : 0.018);
-  const hop = (happy ? Math.abs(Math.sin(S.t * 9)) * 1.8 : 0) + (walking ? Math.abs(Math.sin(S.phase)) * 0.5 : 0);
+  const hop = (happy ? Math.abs(Math.sin(S.t * 9)) * 1.8 : 0) + (walking ? Math.abs(Math.sin(S.phase)) * 0.5 : 0) + em.hop + dHop;
   const sink = sleeping && !walk ? 1.2 : 0;
   let sy = 1 - S.by * 0.03 + breath, sx = 1 + S.by * 0.02 - breath * 0.5;
-  if (airborne) { sy *= 1 + 0.12; sx *= 0.94; }       // allungato in volo
+  if (airborne || held) { sy *= 1.12; sx *= 0.94; }
   if (sleeping && walk) sy *= 0.9;
+  sx *= em.sxm; sy *= em.sym;
+  const lean = S.lean + em.lean + dLean;
+  const flipX = em.flip * dFlip;
   const px = 20 * U, py = 22.5 * U;
   const bodyT = () => {
     ctx.translate(px, py - hop * U + sink * U);
-    ctx.transform(1, 0, S.lean, 1, 0, 0);
-    ctx.scale(sx, sy);
+    if (em.rot) { ctx.translate(0, -7 * U); ctx.rotate(em.rot); ctx.translate(0, 7 * U); }
+    ctx.transform(1, 0, lean, 1, 0, 0);
+    ctx.scale(sx * (Math.abs(flipX) < 0.05 ? 0.05 : flipX), sy);
     ctx.translate(-px, -py);
   };
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, c.width, c.height);
 
-  // corpo, zampette, occhi
+  // corpo, zampette, occhi, cuffie
   base(true); ctx.save(); bodyT();
   [13, 17, 21, 25].forEach((x, i) => {
-    const lift = airborne ? 1 : walking ? Math.max(0, Math.sin(S.phase + (i % 2) * Math.PI)) : 0;
-    r(x, 18.5, 2, 4.5 - lift * 1.8, COL.body);
+    const lift = held ? 0.5 + 0.5 * Math.sin(S.t * 10 + i) : airborne ? 1 : walking ? Math.max(0, Math.sin(S.phase + (i % 2) * Math.PI)) : 0;
+    r(x, 18.5, 2, (4.5 - lift * 1.8) * em.legs, COL.body);
   });
   r(12, 9, 16, 10, COL.body);
-  const eh = sleeping ? 0.15 : happy ? 0.55 : 1 - S.blinkP;
+  const eh = sleeping ? 0.15 : (happy || em.squint) ? 0.55 : (1 - S.blinkP) * em.eyes;
   const ey = 11 + S.ly * 1 + (3 - 3 * eh) / 2;
-  const look = S.lx * (walk ? S.dir : 1) * 1.6;
+  const look = (em.look != null ? em.look : S.lx * (walk ? S.dir : 1)) * 1.6;
   r(16 + look, ey, 2, 3 * eh, COL.eye);
   r(22 + look, ey, 2, 3 * eh, COL.eye);
+  if (dancing || (!walk && S.music)) { // cuffie
+    r(11, 7.5, 18, 1, COL.phones); r(11, 8, 1, 4, COL.phones); r(28, 8, 1, 4, COL.phones);
+    r(9.5, 10, 2.5, 5, COL.cups); r(28, 10, 2.5, 5, COL.cups);
+  }
   ctx.restore();
 
   // scrivania (in "cammina" sale da sotto quando scrivi)
   if (S.scene > 0.02) {
     base(false); ctx.save();
     ctx.translate(0, (1 - ease(S.scene)) * 9 * U);
-    r(3, 23, 34, 2, COL.deskTop);
-    r(3, 25, 34, 7, COL.deskFront);
+    r(3, 23, 34, 2, COL.deskTop); r(3, 25, 34, 7, COL.deskFront);
     r(10, 23, 19, 2, COL.kb);
     for (let x = 11; x < 28; x += 2) r(x, 23, 1, 1, COL.key);
     S.flashKey.forEach((k) => r(Math.min(27, Math.max(11, k.x)), 23, 1, 1, COL.keyHit));
@@ -143,25 +260,32 @@ function draw(now) {
 
   // braccia
   base(true); ctx.save(); bodyT();
-  const swing = walking ? Math.sin(S.phase) * 1.2 : airborne ? -2.5 : 0;
-  arm(S.l, 12.5, 9.5, S.l.x, swing);
-  arm(S.r, 27.5, 30.5, S.r.x, -swing);
+  const swing = held ? -3 + Math.sin(S.t * 10) * 1.2 : walking ? Math.sin(S.phase) * 1.2 : airborne ? -2.5 : 0;
+  arm(S.l, 12.5, 9.5, S.l.x, swing, em.aL != null ? em.aL : dAL);
+  arm(S.r, 27.5, 30.5, S.r.x, -swing, em.aR != null ? em.aR : dAR);
   ctx.restore();
 
   // effetti (senza specchio)
   base(false);
+  if (em.mark === '!') { r(30, 1, 2, 5, COL.mark); r(30, 7, 2, 1.5, COL.mark); }
   if (S.clickFx > 0 && S.scene > 0.5) {
     const s = 1 + (1 - S.clickFx) * 3;
     ctx.strokeStyle = COL.ring; ctx.lineWidth = 3; ctx.globalAlpha = S.clickFx;
     ctx.strokeRect((34 - s * 1.5) * U, (21 - s) * U, s * 3 * U, s * 2 * U);
     ctx.globalAlpha = 1;
   }
-  if (happy) {
+  if (happy || em.hearts) {
     for (let i = 0; i < 3; i++) {
       const p = (S.t * 0.8 + i / 3) % 1;
       ctx.globalAlpha = Math.sin(p * Math.PI);
       heart(Math.round(12 + i * 8 + Math.sin(S.t * 3 + i) * 2), Math.round(6 - p * 5));
     }
+    ctx.globalAlpha = 1;
+  }
+  // note musicali
+  if (dancing || (!walk && S.music)) {
+    ctx.fillStyle = COL.note; ctx.font = `bold ${Math.round(3.5 * U)}px sans-serif`;
+    for (const n of S.notes) { ctx.globalAlpha = Math.max(0, n.life); ctx.fillText(n.ch, n.x * U, n.y * U); }
     ctx.globalAlpha = 1;
   }
   if (sleeping) {
@@ -171,6 +295,7 @@ function draw(now) {
     if (f > 0) ctx.fillText('Z', 33 * U, 5 * U);
     if (f > 1) ctx.fillText('Z', 35 * U, 3 * U);
   }
+  drawBubble(now);
   return sleeping;
 }
 
@@ -195,8 +320,12 @@ function loop(now) {
   S.nextBlink -= dt;
   if (S.nextBlink <= 0) { S.blinkT = 0.0001; S.nextBlink = 2 + Math.random() * 3.5; }
   if (S.blinkT > 0) { S.blinkT += dt; S.blinkP = Math.sin(Math.min(1, S.blinkT / 0.18) * Math.PI); if (S.blinkT > 0.18) { S.blinkT = 0; S.blinkP = 0; } }
+  // note che salgono dalle cuffie
+  if (S.music && (mode === 'desk' || S.state === 'dance') && Math.random() < dt * 3) S.notes.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 3 : 29 + Math.random() * 3, y: 9, vx: (Math.random() - 0.5) * 3, life: 1, ch: Math.random() < 0.5 ? '♪' : '♫' });
+  S.notes.forEach((n) => { n.y -= dt * 7; n.x += n.vx * dt; n.life -= dt * 0.55; });
+  S.notes = S.notes.filter((n) => n.life > 0);
   const sleeping = draw(now);
-  if (S.wasSleeping && !sleeping) S.bv -= 22;
+  if (S.wasSleeping && !sleeping) { S.bv -= 22; playEmote('surprise'); } // si sveglia di soprassalto
   S.wasSleeping = sleeping;
   requestAnimationFrame(loop);
 }
