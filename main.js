@@ -58,24 +58,30 @@ const notifier = new NotifyWatch((e) => {
 });
 // rilevamento del popup direttamente dalle finestre di Windows (più affidabile di UI Automation)
 let lastDiag = '', diagLogged = 0;
-const NOISE = /^(Shell_|tooltips|TaskList|Xaml|NotifyIcon|SysShadow|IME|MSCTF|Windows\.UI\.Core\.CoreWindow$)/i;
+const NOISE = /^(Shell_|tooltips|TaskList|NotifyIcon|SysShadow|IME|MSCTF|Progman|WorkerW)/i;
+const popFirst = new Map();     // finestra -> quando l'abbiamo vista la prima volta
+const bootAt = Date.now();
 let popLogged = 0, popSeen = new Set();
-// popup di notifica di qualsiasi app: finestra sempre-in-primo-piano di dimensioni da notifica, nell'angolo in basso a destra di uno schermo
+// popup di notifica di qualsiasi app: una finestra piccola che compare (dopo l'avvio) nell'angolo in basso a destra di uno schermo e dura poco
 function popCandidate() {
-  const pops = watcher.pops;
-  if (!pops || !pops.length) return null;
+  const pops = watcher.pops || [], now = Date.now(), alive = new Set();
+  let found = null;
   for (const d of screen.getAllDisplays()) {
     const br = screen.dipToScreenPoint({ x: d.workArea.x + d.workArea.width, y: d.workArea.y + d.workArea.height });
-    if (!br) continue;
+    if (!br || !finite(br.x, br.y)) continue;
     for (const p of pops) {
-      if (!finite(p.l, p.t, p.r, p.b) || NOISE.test(p.cls) && !/ShellExperienceHost|ShellHost|NotificationHost/i.test(p.proc)) continue;
-      if (p.r >= br.x - 90 && p.r <= br.x + 700 && p.b <= br.y + 60 && p.b >= br.y - 320 && p.l >= br.x - 1100) {
-        if (!popSeen.has(p.cls + '|' + p.proc) && popLogged++ < 10) { popSeen.add(p.cls + '|' + p.proc); logErr('popup-candidate', { cls: p.cls, proc: p.proc, rect: [p.l, p.t, p.r, p.b] }); }
-        return [p.l, p.t, p.r, p.b];
-      }
+      if (!finite(p.l, p.t, p.r, p.b) || NOISE.test(p.cls)) continue;
+      if (!(p.r >= br.x - 90 && p.r <= br.x + 700 && p.b <= br.y + 60 && p.b >= br.y - 320 && p.l >= br.x - 1100)) continue;
+      alive.add(p.id);
+      if (!popFirst.has(p.id)) popFirst.set(p.id, now);
+      const age = now - popFirst.get(p.id);
+      if (now - bootAt < 4000 || age > 20000) continue;           // c'era già prima di noi, o ci sta da troppo: non è un popup
+      if (!popSeen.has(p.cls + '|' + p.proc) && popLogged++ < 12) { popSeen.add(p.cls + '|' + p.proc); logErr('popup-candidate', { cls: p.cls, proc: p.proc, ex: p.ex, rect: [p.l, p.t, p.r, p.b] }); }
+      if (!found) found = [p.l, p.t, p.r, p.b];
     }
   }
-  return null;
+  for (const id of [...popFirst.keys()]) if (!alive.has(id)) popFirst.delete(id);
+  return found;
 }
 function pollToast() {
   if (!settings.notify) return;
@@ -256,6 +262,7 @@ function tickInner() {
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
   if (!finite(r.x, r.y)) { logErr('posa non valida', { r, platforms: wd.platforms.length }); walker.started = false; return; }
+  if (Math.abs(r.x) > 1e5 || Math.abs(r.y) > 1e5) { logErr('posa fuori schermo', { x: r.x, y: r.y }); walker.started = false; return; }
   win.setPosition(Math.round(r.x - FEET.x), Math.round(r.y - FEET.y));
 
   // bolla: la tiene dentro lo schermo

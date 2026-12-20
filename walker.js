@@ -259,6 +259,13 @@ class Walker {
       if (this.x > maxX) { this.x = maxX; this.vx = Math.abs(this.vx) > 80 ? -Math.abs(this.vx) * 0.5 : 0; }
       if (Math.abs(this.vx) > 5) this.dir = Math.sign(this.vx);
       if (this.y - BODY_H < b.y) { this.y = b.y + BODY_H; this.vy = Math.abs(this.vy) * 0.5; }   // soffitto: rimbalza
+      if (this.y > b.y + b.h + 300 || !(this.y < 1e6)) {   // caduto fuori da ogni schermo (tra due monitor, sotto tutto): ricompare dall'alto sul pavimento più vicino
+        const fl = platforms.filter((q) => q.floor);
+        let f = null;
+        for (const q of fl) { const d = this.x < q.l ? q.l - this.x : this.x > q.r ? this.x - q.r : 0; if (!f || d < f.d) f = { q, d }; }
+        this.x = f ? clamp(this.x, f.q.l + HALF + 10, f.q.r - HALF - 10) : clamp(this.x, minX, maxX);
+        this.y = b.y + BODY_H + 5; this.vy = 0; this.vx = 0; this.follow = null; this.ground = null;
+      }
       if (this.vy > 0) {
         let best = null;
         for (const q of platforms) if (this.x >= q.l + 4 && this.x <= q.r - 4 && py <= q.top + 0.5 && this.y >= q.top) { if (!best || q.top < best.top) best = q; }
