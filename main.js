@@ -41,16 +41,34 @@ function bodyHits(rect, pose) {
   return pose.x + 30 > a.x && pose.x - 30 < b.x && pose.y > a.y && pose.y - 45 < b.y;
 }
 let lastPose = null;
+let lastNotifyEvt = 0, wasToast = false, toastLogged = 0;
+function toastAppeared(rect) {
+  if (rect && Date.now() - toastAt < 2500 && toastRect) { toastRect = rect; return; }   // già visto (da un'altra fonte)
+  toastRect = rect; toastAt = Date.now(); toastHit = false;
+  if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
+}
 const notifier = new NotifyWatch((e) => {
   if (!settings.notify) return;
+  lastNotifyEvt = Date.now();
   if (e.t === 'app') brain.event('notify', { text: e.text || '' });
-  else if (e.t === 'toast') {
-    brain.event('notify', { text: e.text || '' });
-    toastRect = e.rect; toastAt = Date.now(); toastHit = false;
-    if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
-  } else if (e.t === 'rect') toastRect = e.rect;
-  else if (e.t === 'gone') { toastRect = null; toastCallUntil = 0; }
+  else if (e.t === 'toast') { brain.event('notify', { text: e.text || '' }); toastAppeared(e.rect); }
+  else if (e.t === 'rect') { if (!watcher.toast) toastRect = e.rect; }
+  else if (e.t === 'gone') { if (!watcher.toast) { toastRect = null; toastCallUntil = 0; } }
 });
+// rilevamento del popup direttamente dalle finestre di Windows (più affidabile di UI Automation)
+function pollToast() {
+  if (!settings.notify) return;
+  const wt = watcher.toast;
+  if (wt) {
+    if (!wasToast) {
+      toastAppeared(wt);
+      if (toastLogged++ < 5) logErr('toast-detected', { rect: wt, info: watcher.toastInfo });   // solo classe/processo/titolo della finestra di sistema, mai il testo
+      const t0 = Date.now();
+      setTimeout(() => { if (lastNotifyEvt < t0 - 100) brain.event('notify', { text: '' }); }, 1500);   // nessun nome app dall'elenco di Windows: commento generico
+    } else toastRect = wt;
+  } else if (wasToast) { toastRect = null; toastCallUntil = 0; }
+  wasToast = !!wt;
+}
 const brain = new Brain(
   (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
   (emote) => send('emote', emote),
@@ -195,6 +213,7 @@ function tickInner() {
   brain.t += 0; // il tempo del cervello avanza nel suo tick
   if (modeNow !== 'walk') { brain.tick(dt, { state: 'bongo', dancing: false }); return; }
 
+  pollToast();
   const wd = world();
   const cur = screen.getCursorScreenPoint();
   if (drag) {

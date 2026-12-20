@@ -41,11 +41,42 @@ public class WinScan {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  static System.Collections.Generic.Dictionary<uint,string> procNames = new System.Collections.Generic.Dictionary<uint,string>();
+  static string ProcName(uint pid) {
+    string n;
+    if (procNames.TryGetValue(pid, out n)) return n;
+    try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { n = ""; }
+    procNames[pid] = n; return n;
+  }
+  static System.Text.RegularExpressions.Regex toastTitle = new System.Text.RegularExpressions.Regex("notific|benachricht|notificaci|notifica|toast|avis", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
   public static string Scan(uint skip) {
     var sb = new StringBuilder();
     var tb = new StringBuilder();
+    string toast = "";
+    IntPtr fgw = GetForegroundWindow();
     EnumWindows(delegate(IntPtr h, IntPtr l) {
       if (!IsWindowVisible(h) || IsIconic(h)) return true;
+      if (toast == "" && h != fgw) {   // il popup di una notifica: finestra della shell di Windows, mai in primo piano
+        uint tp; GetWindowThreadProcessId(h, out tp);
+        if (tp != skip) {
+          var cn = new StringBuilder(128); GetClassNameW(h, cn, 128);
+          var tt0 = new StringBuilder(256); GetWindowTextW(h, tt0, 256);
+          string pn = null;
+          bool byTitle = tt0.Length > 0 && toastTitle.IsMatch(tt0.ToString()) && cn.ToString().IndexOf("CoreWindow") >= 0;
+          bool byProc = false;
+          if (!byTitle && cn.ToString() == "Windows.UI.Core.CoreWindow") { pn = ProcName(tp); byProc = pn == "ShellExperienceHost" || pn == "ShellHost"; }
+          if (byTitle || byProc) {
+            int ck; DwmGetWindowAttribute(h, 14, out ck, 4);
+            RECT tr;
+            if (ck == 0 && (DwmGetWindowAttribute(h, 9, out tr, 16) == 0 || GetWindowRect(h, out tr))) {
+              int w = tr.R - tr.L, hh = tr.B - tr.T;
+              if (w >= 200 && w <= 1200 && hh >= 50 && hh <= 330)
+                toast = tr.L + "," + tr.T + "," + tr.R + "," + tr.B + "," + tt0.ToString().Replace(",", " ").Replace("\t", " ") + "," + cn.ToString() + "," + (pn == null ? ProcName(tp) : pn);
+            }
+          }
+        }
+      }
       if (GetWindowTextLengthW(h) == 0) return true;
       if ((GetWindowLong(h, -20) & 0x80) != 0) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
@@ -57,7 +88,7 @@ public class WinScan {
       sb.Append(h.ToInt64()).Append(',').Append(r.L).Append(',').Append(r.T).Append(',').Append(r.R).Append(',').Append(r.B).Append(';');
       return true;
     }, IntPtr.Zero);
-    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString() + "\t" + Flyout(skip);
+    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString() + "\t" + Flyout(skip) + "\t" + toast;
   }
 }
 "@
@@ -71,7 +102,7 @@ while ($true) {
 `;
 
 class WinWatch {
-  constructor() { this.flyout = null; this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
+  constructor() { this.toast = null; this.toastInfo = ''; this.flyout = null; this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
 
   start() {
     if (process.platform !== 'win32') return;
@@ -95,6 +126,10 @@ class WinWatch {
     this.titles = (parts[2] || '').split('<|>').map((x) => x.trim()).filter(Boolean);
     const f = (parts[3] || '').trim().split(',').map(Number);
     this.flyout = f.length === 4 && f.every(Number.isFinite) ? f : null;
+    const tp = (parts[4] || '').trim().split(',');
+    const tr = tp.slice(0, 4).map(Number);
+    this.toast = tr.length === 4 && tr.every(Number.isFinite) ? tr : null;
+    this.toastInfo = tp.slice(4).join(' | ');
     this.rects = (parts[0] || '').trim().split(';').filter(Boolean).map((s) => {
       const [id, l, t, r, b] = s.split(',');
       return { id, l: +l, t: +t, r: +r, b: +b };
