@@ -18,6 +18,8 @@ const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dan
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
 let modeNow = null, ignoring = null, drag = null;
+const smooth = new Map();
+let tickDt = 0.016;
 let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now(), petUntil = 0, wasFalling = false;
 let music = { playing: false, title: '', artist: '' }, musicSince = 0, overSprite = false, lastFg = '', lastState = 'fall';
 const walker = new Walker();
@@ -32,6 +34,16 @@ const brain = new Brain(
 const mode = () => (settings.area === 'desk' ? 'desk' : 'walk');
 const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); };
 const sendMusic = () => send('music', music.playing && settings.dance);
+
+// ---- log degli errori (per capire i problemi senza finestre di errore) ----
+function logErr(what, extra) {
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'clawdy-errors.log'), `${new Date().toISOString()} ${what} ${extra ? JSON.stringify(extra) : ''}\n`);
+  } catch {}
+}
+process.on('uncaughtException', (e) => logErr('uncaughtException', { message: e && e.message, stack: e && e.stack }));
+process.on('unhandledRejection', (e) => logErr('unhandledRejection', { message: e && e.message }));
+const finite = (...v) => v.every(Number.isFinite);
 
 // ---- impostazioni ----
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -89,6 +101,14 @@ const menu = () => Menu.buildFromTemplate([
 ]);
 
 // ---- piattaforme: pavimenti (schermi) + finestre ----
+// Le posizioni delle finestre arrivano a scatti: le ammorbidisco per un movimento fluido.
+function smoothRect(t) {
+  const s = smooth.get(t.id);
+  if (!s) { smooth.set(t.id, { ...t }); return { ...t }; }
+  const k = 1 - Math.exp(-tickDt * 25);
+  for (const f of ['l', 'r', 'top', 'bottom']) { s[f] += (t[f] - s[f]) * k; if (Math.abs(t[f] - s[f]) < 0.3) s[f] = t[f]; }
+  return { ...s };
+}
 function world() {
   const all = screen.getAllDisplays(), primary = screen.getPrimaryDisplay();
   const ds = settings.multi ? all : [primary];
@@ -97,10 +117,12 @@ function world() {
   const x1 = Math.max(...ds.map((d) => d.workArea.x + d.workArea.width)), y1 = Math.max(...ds.map((d) => d.workArea.y + d.workArea.height));
   const bounds = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   const spawn = { x: primary.workArea.x + primary.workArea.width - 150, y: primary.workArea.y };
+  const seen = new Set();
   if (settings.area === 'walk' && settings.windows && process.platform === 'win32') {
     for (const w of watcher.rects) {
       const a = screen.screenToDipPoint({ x: w.l, y: w.t }), b = screen.screenToDipPoint({ x: w.r, y: w.b });
-      const p = { id: w.id, l: a.x, r: b.x, top: a.y, bottom: b.y };
+      if (!a || !b || !finite(a.x, a.y, b.x, b.y)) continue;
+      const p = smoothRect({ id: w.id, l: a.x, r: b.x, top: a.y, bottom: b.y }); seen.add(w.id);
       const d = ds.find((d) => (p.l + p.r) / 2 >= d.bounds.x && (p.l + p.r) / 2 < d.bounds.x + d.bounds.width);
       if (!d) continue;
       const wa = d.workArea, pw = p.r - p.l, ph = p.bottom - p.top;
@@ -110,13 +132,17 @@ function world() {
       platforms.push(p);
     }
   }
+  for (const id of [...smooth.keys()]) if (!seen.has(id)) smooth.delete(id);
   return { platforms, bounds, spawn, ds };
 }
 
 function tick() {
+  try { tickInner(); } catch (e) { logErr('tick', { message: e && e.message, stack: e && e.stack }); }
+}
+function tickInner() {
   if (!win || win.isDestroyed()) return;
   const now = Date.now();
-  const dt = Math.min(0.05, (now - lastTick) / 1000); lastTick = now;
+  const dt = Math.min(0.05, (now - lastTick) / 1000); lastTick = now; tickDt = dt;
   brain.t += 0; // il tempo del cervello avanza nel suo tick
   if (modeNow !== 'walk') { brain.tick(dt, { state: 'bongo', dancing: false }); return; }
 
@@ -136,6 +162,7 @@ function tick() {
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
+  if (!finite(r.x, r.y)) { logErr('posa non valida', { r, platforms: wd.platforms.length }); walker.started = false; return; }
   win.setPosition(Math.round(r.x - FEET.x), Math.round(r.y - FEET.y));
 
   // bolla: la tiene dentro lo schermo

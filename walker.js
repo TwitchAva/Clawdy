@@ -12,9 +12,9 @@ class Walker {
 
   place(x, y) { this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.started = true; }
 
-  hold(x, y) { this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
+  hold(x, y) { this.follow = null; this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
   release(vx, vy) { this.held = false; this.vx = clamp(vx, -3000, 3000); this.vy = clamp(vy, -2600, 2600); this.ground = null; }
-  poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.jumped = true; } }
+  poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.follow = null; this.jumped = true; } }
 
   planJump(q) {
     const dy = this.y - q.top;
@@ -27,7 +27,7 @@ class Walker {
     const tx = clamp(this.x, lo, hi);
     const vx = (tx - this.x) / t;
     if (Math.abs(vx) > MAXVX) return false;
-    this.vx = vx; this.vy = -v0; this.ground = null; this.jumped = true;
+    this.vx = vx; this.vy = -v0; this.ground = null; this.follow = null; this.jumped = true;
     if (Math.abs(vx) > 5) this.dir = Math.sign(vx);
     return true;
   }
@@ -42,7 +42,7 @@ class Walker {
       const cands = env.platforms.filter((q) => q.id !== (this.ground && this.ground.id) && this.y - q.top > 20 && this.y - q.top < REACH);
       for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
       for (const q of cands) if (this.planJump(q)) { this.action = 'idle'; this.timer = 1; return; }
-      this.vy = -450; this.vx = rnd(-60, 60); this.ground = null; this.jumped = true;
+      this.vy = -450; this.vx = rnd(-60, 60); this.ground = null; this.follow = null; this.jumped = true;
       if (Math.abs(this.vx) > 5) this.dir = Math.sign(this.vx);
     }
   }
@@ -56,17 +56,19 @@ class Walker {
   tick(dt, env) {
     const { bounds: b, platforms } = env;
     const minX = b.x + HALF, maxX = b.x + b.w - HALF;
-    if (!this.started) this.place(env.spawn.x, env.spawn.y);
+    if (!this.started || !Number.isFinite(this.x) || !Number.isFinite(this.y) || !Number.isFinite(this.vx) || !Number.isFinite(this.vy)) this.place(env.spawn.x, env.spawn.y);   // difesa: mai posizioni non valide
     this.landed = false; this.jumped = false; this.impact = 0;
     if (this.held) { this.state = 'held'; return this.out(); }
 
-    // segue la piattaforma su cui sta (la finestra si sposta, lui viaggia con lei)
+    // segue la piattaforma su cui sta: se la finestra sale lo porta con sé, se scende resta a mezz'aria e cade
     if (this.ground) {
       const p = platforms.find((q) => q.id === this.ground.id);
-      if (!p || this.x < p.l - 6 || this.x > p.r + 6) { this.ground = null; this.vy = 0; }
+      if (!p) { this.ground = null; this.vy = 0; }
       else {
         if (!p.floor) this.x += p.l - this.ground.l;
-        this.y = p.top; this.ground = { id: p.id, l: p.l, r: p.r, top: p.top, floor: !!p.floor };
+        if (this.x < p.l - 6 || this.x > p.r + 6) { this.ground = null; this.vy = 0; }
+        else if (!p.floor && p.top - this.y > 3) { this.follow = { id: p.id, l: p.l, t: 0 }; this.ground = null; this.vy = 0; }
+        else { this.y = p.top; this.ground = { id: p.id, l: p.l, r: p.r, top: p.top, floor: !!p.floor }; }
       }
     }
 
@@ -111,6 +113,11 @@ class Walker {
     }
 
     if (!this.ground) {
+      if (this.follow) { // in caduta da una finestra che si muove: continua a seguirla in orizzontale
+        const fp = platforms.find((q) => q.id === this.follow.id);
+        this.follow.t += dt;
+        if (fp && this.follow.t < 2) { this.x += fp.l - this.follow.l; this.follow.l = fp.l; } else this.follow = null;
+      }
       const py = this.y;
       this.vy += G * dt; this.y += this.vy * dt; this.x += this.vx * dt;
       if (this.x < minX) { this.x = minX; this.vx = Math.abs(this.vx) > 80 ? Math.abs(this.vx) * 0.5 : 0; }   // rimbalza sulle pareti dello schermo
@@ -123,6 +130,7 @@ class Walker {
         if (best) {
           const imp = this.vy;
           this.impact = imp; this.y = best.top; this.landed = true;
+          this.follow = null;
           if (imp > 520 && this.bounces < 3) {          // rimbalzo: risale con meno energia
             this.bounces++; this.vy = -imp * 0.45; this.vx *= 0.7; this.state = 'jump';
           } else {

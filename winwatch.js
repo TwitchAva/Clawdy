@@ -54,7 +54,7 @@ public class WinScan {
 while ($true) {
   [Console]::Out.WriteLine([WinScan]::Scan([uint32]$args[0]))
   [Console]::Out.Flush()
-  Start-Sleep -Milliseconds 200
+  Start-Sleep -Milliseconds 50
 }
 `;
 
