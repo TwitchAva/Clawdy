@@ -26,7 +26,7 @@ and takes the occasional nap.
 Clawdy is a pixel-art companion with a soft, squishy personality. It sits on top of your windows, watches your keyboard and mouse across the **whole system**, and always has something to do: type along with you, curl up when you leave, or skate along the taskbar when it gets bored.
 
 <div align="center">
-<img src="docs/media/scene-notification-ride.gif" alt="Clawdy jumps onto a notification and falls when it slides away" width="780">
+<img src="docs/media/scene-notification-fall.gif" alt="Clawdy jumps onto a notification and falls when it slides away" width="780">
 <br><sub>A notification pops up — Clawdy hops on, announces it, and tumbles off when it slides away.</sub>
 </div>
 
