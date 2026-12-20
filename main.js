@@ -39,7 +39,7 @@ function bodyHits(rect, pose) {
   if (!rect || !pose) return false;
   const a = sdip(rect[0], rect[1]), b = sdip(rect[2], rect[3]);
   if (!a || !b || !finite(a.x, a.y, b.x, b.y)) return false;
-  return pose.x + 30 > a.x && pose.x - 30 < b.x && pose.y > a.y && pose.y - 45 < b.y;
+  return pose.x + 45 > a.x && pose.x - 45 < b.x && pose.y > a.y - 10 && pose.y - 45 < b.y + 10;
 }
 let lastPose = null;
 let lastNotifyEvt = 0, wasToast = false, toastLogged = 0;
@@ -296,7 +296,12 @@ function tickInner() {
 
   lastPose = r;
   // la notifica entra da destra: se Clawdy è sul suo cammino lo colpisce e lo spinge via a sinistra
-  if (settings.toastKnock && toastRect && !toastHit && now - toastAt < 1200 && !drag && bodyHits(toastRect, r)) {
+  if (toastRect && now - toastAt < 6500 && now - (global.__lastTrace || 0) > 700) {   // traccia per capire cosa succede durante una notifica (solo numeri)
+    global.__lastTrace = now;
+    const pl = wd.platforms.find((q) => q.id === 'toast');
+    logErr('toast-trace', { t: now - toastAt, me: [Math.round(r.x), Math.round(r.y)], st: r.state, onToast: !!r.onToast, goal: now < toastCallUntil, plat: pl ? [Math.round(pl.l), Math.round(pl.top), Math.round(pl.r), Math.round(pl.bottom)] : null, hit: toastHit });
+  }
+  if (settings.toastKnock && toastRect && !toastHit && now - toastAt < 2000 && !drag && bodyHits(toastRect, r)) {
     toastHit = true; toastCallUntil = 0; walker.knock(-1, 600); brain.event('knocked', { by: 'toast' });
   }
   // il menu Start (o ricerca) si apre e lo spara via, lontano dal centro del menu

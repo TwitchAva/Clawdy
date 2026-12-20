@@ -189,6 +189,7 @@ class Walker {
       this.keep = cf && env.follow !== false ? cf.id : null;
       const curious = !!(env.follow !== false && cf && mf && cf.id !== mf.id && !env.asleep && !env.petting && floors.length > 1);
       if (curious) { this.curiousT = (this.curiousT || 0) + dt; } else this.curiousT = 0;
+      const goalOn = !!(env.goal && !env.asleep && !env.petting);        // la notifica ha la precedenza su ballo e scrittura
       if (env.asleep || env.typing || env.petting || env.dancing) this.activity = null;
       if (curious) this.activity = null;
       if (curious && this.curiousT > 7 && cf) {          // nessuna strada a piedi (monitor sfalsati): ricompare dall'alto sul monitor giusto
@@ -199,9 +200,9 @@ class Walker {
         if (this.ground) this.state = 'walk';
       }
       else if (env.asleep) { this.state = 'sleep'; this.vx = 0; }
-      else if (env.typing) { this.state = 'bongo'; this.vx = 0; }
+      else if (env.typing && !goalOn) { this.state = 'bongo'; this.vx = 0; }
       else if (env.petting) { this.state = 'idle'; this.vx = 0; }
-      else if (env.dancing) { this.state = 'dance'; this.vx = 0; }
+      else if (env.dancing && !goalOn) { this.state = 'dance'; this.vx = 0; }
       else {
         const goalQ = env.goal ? platforms.find((q) => q.id === env.goal) : null;
         if (this.ground.id === 'toast') { this.activity = null; this.vx = 0; this.state = 'idle'; }   // resta in piedi sulla notifica finché c'è
