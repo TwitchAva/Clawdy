@@ -22,7 +22,7 @@ const S = {
   side: 0, keyTimes: [], flashKey: [], clickFx: 0, scrollFx: 0,
   lastAct: performance.now(), lastKey: -1e9, wasSleeping: false, t: 0,
   dir: 1, state: 'idle', act: null, moon: false, boardRot: 0, phase: 0, scene: 1, shift: 0,
-  emote: null, music: false, update: false, notes: [], bubble: null, pet: 0, petCool: 0,
+  emote: null, music: false, update: false, notes: [], letters: [], bubble: null, pet: 0, petCool: 0,
 };
 
 // ---------- emozioni ----------
@@ -60,6 +60,18 @@ function emoteMods(now) {
   return m;
 }
 
+// ---------- lettere che escono quando scrivi (font a pixel 3x5) ----------
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100',
+  G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
+  M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101', S: '011100010001110',
+  T: '111010010010010', U: '101101101101111', W: '101101111111101', Y: '101101010010010', Z: '111001010100111',
+  '!': '010010010000010', '?': '110001010000010', '#': '101111101111101', '*': '000101010101000', '+': '000010111010000', '<': '001010100010001',
+  '0': '111101101101111', '1': '010110010010111', '7': '111001010010010',
+};
+const GLYPH_KEYS = Object.keys(FONT), KEY_COLS = ['#FAF9F5', '#FFD166', '#7FD6C2', '#FF9F68', '#B9A7FF'];
+const glyph = (g, x, y, col) => { const m = FONT[g]; for (let i = 0; i < 15; i++) if (m[i] === '1') r(x + (i % 3) * 1.2, y + Math.floor(i / 3) * 1.2, 1.2, 1.2, col); };
+
 // ---------- eventi ----------
 function handle(ev) {
   const now = performance.now();
@@ -71,6 +83,10 @@ function handle(ev) {
     S.bv += 16; S.lean = S.side ? -0.05 : 0.05;
     S.keyTimes.push(now);
     S.flashKey.push({ x: Math.round(a.x), l: 1 });
+    if (S.letters.length < 16) {       // una letterina (a caso: non legge mai cosa scrivi) salta fuori dalle mani
+      const g = GLYPH_KEYS[Math.floor(Math.random() * GLYPH_KEYS.length)];
+      S.letters.push({ g, x: (S.side ? 9 : 23) + Math.random() * 6, y: 3.5, vx: (S.side ? -1 : 1) * (0.5 + Math.random() * 3), vy: -(2 + Math.random() * 2), life: 1, col: KEY_COLS[Math.floor(Math.random() * KEY_COLS.length)], ph: Math.random() * 6 });
+    }
   } else if (ev.t === 'click') {
     if (mode === 'desk') S.lastKey = now;
     S.r.v = 0.55; S.r.hold = 0.12; S.r.x = 34; S.bv += 10; S.lean = 0.04; S.clickFx = 1;
@@ -350,7 +366,7 @@ function draw(now) {
     ctx.strokeRect((34 - s * 1.5) * U, (21 - s) * U, s * 3 * U, s * 2 * U);
     ctx.globalAlpha = 1;
   }
-  if (happy || em.hearts) {
+  if (em.hearts) {
     for (let i = 0; i < 3; i++) {
       const p = (S.t * 0.8 + i / 3) % 1;
       ctx.globalAlpha = Math.sin(p * Math.PI);
@@ -359,6 +375,8 @@ function draw(now) {
     ctx.globalAlpha = 1;
   }
   // note musicali
+  for (const l of S.letters) { ctx.globalAlpha = Math.max(0, Math.min(1, l.life * 1.6)); glyph(l.g, Math.round(l.x + Math.sin(S.t * 6 + l.ph) * 0.8), Math.round(l.y), l.col); }
+  ctx.globalAlpha = 1;
   if (S.notes.length) {
     ctx.fillStyle = COL.note; ctx.font = `bold ${Math.round(3.5 * U)}px sans-serif`;
     for (const n of S.notes) { ctx.globalAlpha = Math.max(0, n.life); ctx.fillText(n.ch, n.x * U, n.y * U); }
@@ -401,6 +419,8 @@ function loop(now) {
   if (S.music && S.state !== 'sleep' && S.state !== 'held' && Math.random() < dt * (S.state === 'dance' ? 3 : 1.2)) S.notes.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 3 : 29 + Math.random() * 3, y: 9, vx: (Math.random() - 0.5) * 3, life: 1, ch: Math.random() < 0.5 ? '♪' : '♫' });
   S.notes.forEach((n) => { n.y -= dt * 7; n.x += n.vx * dt; n.life -= dt * 0.55; });
   S.notes = S.notes.filter((n) => n.life > 0);
+  S.letters.forEach((l) => { l.vy += dt * 3; l.y += l.vy * dt; l.x += l.vx * dt; l.vx *= 0.985; l.life -= dt * 1.2; });
+  S.letters = S.letters.filter((l) => l.life > 0);
   const sleeping = draw(now);
   if (S.wasSleeping && !sleeping) { S.bv -= 22; playEmote('surprise'); } // si sveglia di soprassalto
   S.wasSleeping = sleeping;

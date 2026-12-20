@@ -63,7 +63,7 @@ Jumps onto your open windows and uses their edges as floors and walls. Move a wi
 <td width="50%" valign="top" align="center">
 <img src="docs/media/bongo.gif" width="240" alt="Bongo mode"><br>
 <b>Bongo-cat mode</b><br>
-Prefer a calm desk buddy? Switch to fixed-desk mode and Clawdy drums along to every key you press.
+Prefer a calm desk buddy? Switch to fixed-desk mode and Clawdy drums along to every key you press, and little letters pop out of its paws.
 </td>
 <td width="50%" valign="top" align="center">
 <img src="docs/media/dance.gif" width="200" alt="Dancing with headphones"><br>
