@@ -83,7 +83,7 @@ function handle(ev) {
     S.bv += 16; S.lean = S.side ? -0.05 : 0.05;
     S.keyTimes.push(now);
     S.flashKey.push({ x: Math.round(a.x), l: 1 });
-    if (S.letters.length < 3 && now - (S.lastLetter || 0) > 450 && Math.random() < 0.6) {
+    if (!S.noLetters && S.letters.length < 3 && now - (S.lastLetter || 0) > 450 && Math.random() < 0.6) {
       S.lastLetter = now;       // una letterina (a caso: non legge mai cosa scrivi) salta fuori dalle mani
       const g = GLYPH_KEYS[Math.floor(Math.random() * GLYPH_KEYS.length)];
       S.letters.push({ g, x: (S.side ? 11 : 22) + Math.random() * 5, y: 4.5, vx: (S.side ? -1 : 1) * (0.3 + Math.random() * 1.2), vy: -(1.5 + Math.random() * 1.5), life: 1, col: KEY_COLS[Math.floor(Math.random() * KEY_COLS.length)], ph: Math.random() * 6 });
@@ -105,6 +105,7 @@ if (window.api) {
   window.api.onMode(setMode);
   window.api.onSay((s) => say(s.text, s.ms));
   window.api.onEmote(playEmote);
+  window.api.onFlags((f) => { S.noLetters = f.letters === false; });
   window.api.onMusic((on) => { S.music = !!on; });
   window.api.onUpdate((on) => { S.update = !!on; });
   window.api.onPose((p) => {

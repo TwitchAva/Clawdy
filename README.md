@@ -146,9 +146,11 @@ Right-click Clawdy or use the tray icon to open **Settings** — every change ap
 </div>
 
 - Walk around freely **or** stay at a fixed desk
-- Jump onto windows, use all monitors
+- Jump onto windows, use all monitors, play around with longer jumps between windows
+- Follow your cursor to the monitor you're using
 - Chattiness level
 - Dance to music · random activities · sleep when idle
+- Reactions you can switch off one by one: hopping onto notification popups, getting knocked away by a popup, getting launched by the Start menu, little letters while you type
 - Comment on notifications
 - Launch automatically when your PC starts
 - System-tray icon

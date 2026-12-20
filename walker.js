@@ -46,6 +46,24 @@ class Walker {
     }
     return out;
   }
+  // salto lungo e giocoso: raggiunge qualsiasi piattaforma vicina (anche più bassa o alla stessa altezza), con un arco ampio
+  planLongJump(q) {
+    const lo = q.l + 28, hi = q.r - 28;
+    if (hi <= lo) return false;
+    const tx = clamp(this.x + rnd(-40, 40), lo, hi), dx = tx - this.x, dy = this.y - q.top;   // dy > 0: la meta è più in alto
+    if (Math.abs(dx) < 50 || Math.abs(dx) > 900 || dy > REACH) return false;
+    for (let k = 0; k < 6; k++) {
+      const v0 = rnd(Math.sqrt(2 * G * Math.max(0, dy + 30)), MAXV0);
+      const disc = v0 * v0 - 2 * G * dy;
+      if (disc < 0) continue;
+      const t = (v0 + Math.sqrt(disc)) / G, vx = dx / t;
+      if (Math.abs(vx) > 620) continue;
+      this.vx = vx; this.vy = -v0; this.ground = null; this.follow = null; this.jumped = true;
+      if (Math.abs(vx) > 5) this.dir = Math.sign(vx);
+      return true;
+    }
+    return false;
+  }
   // piccolo salto fino a tx (non resta mai a cavallo di due schermi)
   hopTo(tx) {
     const T = 2 * 420 / G;
@@ -105,6 +123,13 @@ class Walker {
   chooseAction(env) {
     if (env.bored && env.activities && Math.random() < 0.55) { this.startActivity(env); return; }
     const r = Math.random();
+    if (env.playful && r >= 0.42 && env.platforms.length > 1) {        // voglia di giocare: salta in giro fra le finestre
+      const here = this.ground && this.ground.id;
+      const cands = env.platforms.filter((q) => q.id !== here && q.id !== 'toast' && Math.abs(((q.l + q.r) / 2) - this.x) < 1100);
+      for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
+      cands.sort((a, b) => (a.floor ? 1 : 0) - (b.floor ? 1 : 0) + (Math.random() - 0.5) * 0.6);   // preferisce le finestre al pavimento
+      for (const q of cands.slice(0, 6)) if (this.planLongJump(q)) { this.action = 'idle'; this.timer = rnd(0.6, 1.4); return; }
+    }
     if (r < 0.58) {
       this.action = 'walk'; this.dir = Math.random() < 0.5 ? -1 : 1; this.timer = rnd(2, 6); this.dropOk = Math.random() < 0.5;
     } else if (r < 0.78) {
@@ -161,8 +186,8 @@ class Walker {
       const floors = platforms.filter((q) => q.floor);
       const cf = env.cursor ? floors.find((q) => env.cursor.x >= q.l && env.cursor.x < q.r) : null;
       const mf = floors.find((q) => this.x >= q.l && this.x < q.r);
-      this.keep = cf ? cf.id : null;
-      const curious = !!(cf && mf && cf.id !== mf.id && !env.asleep && !env.petting && floors.length > 1);
+      this.keep = cf && env.follow !== false ? cf.id : null;
+      const curious = !!(env.follow !== false && cf && mf && cf.id !== mf.id && !env.asleep && !env.petting && floors.length > 1);
       if (curious) { this.curiousT = (this.curiousT || 0) + dt; } else this.curiousT = 0;
       if (env.asleep || env.typing || env.petting || env.dancing) this.activity = null;
       if (curious) this.activity = null;

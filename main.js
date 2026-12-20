@@ -13,7 +13,8 @@ catch (e) { console.error('uiohook-napi non disponibile, niente input globale:',
 
 const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
 const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
-const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true, autostart: true };
+const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true, autostart: true,
+  playful: true, toastJump: true, toastKnock: true, startKnock: true, follow: true, letters: true };
 
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
@@ -45,7 +46,7 @@ let lastNotifyEvt = 0, wasToast = false, toastLogged = 0;
 function toastAppeared(rect) {
   if (rect && Date.now() - toastAt < 2500 && toastRect) { toastRect = rect; return; }   // già visto (da un'altra fonte)
   toastRect = rect; toastAt = Date.now(); toastHit = false;
-  if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
+  if (settings.toastJump && Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
 }
 const notifier = new NotifyWatch((e) => {
   if (!settings.notify) return;
@@ -106,6 +107,7 @@ function setSetting(k, v) {
   const before = mode();
   settings[k] = v; saveSettings();
   brain.setChat(settings.chat);
+  if (k === 'letters') send('flags', { letters: !!settings.letters });
   if (k === 'tray') applyTray();
   if (k === 'autostart') applyAutostart();
   if (mode() !== before) createWindow();
@@ -144,7 +146,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile('index.html');
-  win.webContents.on('did-finish-load', () => { send('mode', modeNow); sendMusic(); if (upd.available) send('update', true); });
+  win.webContents.on('did-finish-load', () => { send('mode', modeNow); send('flags', { letters: !!settings.letters }); sendMusic(); if (upd.available) send('update', true); });
   if (modeNow === 'walk') { win.setIgnoreMouseEvents(true, { forward: true }); ignoring = true; }
 }
 
@@ -197,7 +199,7 @@ function world() {
       platforms.push(p);
     }
   }
-  if (toastRect && mode() === 'walk' && settings.windows && process.platform === 'win32') {   // il popup della notifica: una piattaforma
+  if (toastRect && settings.toastJump && mode() === 'walk' && settings.windows && process.platform === 'win32') {   // il popup della notifica: una piattaforma
     const a = screen.screenToDipPoint({ x: toastRect[0], y: toastRect[1] }), b = screen.screenToDipPoint({ x: toastRect[2], y: toastRect[3] });
     if (a && b && finite(a.x, a.y, b.x, b.y) && b.x - a.x >= 150 && b.y - a.y >= 40) platforms.push({ id: 'toast', toast: true, l: a.x, r: b.x, top: a.y, bottom: b.y });
   }
@@ -230,7 +232,7 @@ function tickInner() {
   const r = walker.tick(dt, {
     bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
-    goal: Date.now() < toastCallUntil ? 'toast' : null,
+    goal: Date.now() < toastCallUntil ? 'toast' : null, playful: settings.playful && settings.windows, follow: settings.follow,
     bored: idleMs > 10000 && !listening, activities: settings.activities, cursor: { x: cur.x, y: cur.y },
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
@@ -250,12 +252,12 @@ function tickInner() {
 
   lastPose = r;
   // la notifica entra da destra: se Clawdy è sul suo cammino lo colpisce e lo spinge via a sinistra
-  if (toastRect && !toastHit && now - toastAt < 1200 && !drag && bodyHits(toastRect, r)) {
+  if (settings.toastKnock && toastRect && !toastHit && now - toastAt < 1200 && !drag && bodyHits(toastRect, r)) {
     toastHit = true; toastCallUntil = 0; walker.knock(-1, 600); brain.event('knocked', { by: 'toast' });
   }
   // il menu Start (o ricerca) si apre e lo spara via, lontano dal centro del menu
   const fl = watcher.flyout;
-  if (fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
+  if (settings.startKnock && fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
     const a = sdip(fl[0], fl[1]), b = sdip(fl[2], fl[3]);
     walker.knock(r.x < (a.x + b.x) / 2 ? -1 : 1, 1350, 250 + Math.random() * 300);   // il menu sale dal basso: soprattutto in alto, un po' di lato
     brain.event('knocked', { by: 'start' });
