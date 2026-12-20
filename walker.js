@@ -34,11 +34,31 @@ class Walker {
     return true;
   }
 
+  // giunzione fra due monitor vicini (pavimenti attaccati): dove sono e quale pavimento c'è dall'altra parte
+  seams(platforms, p) {
+    const out = [];
+    if (!p || !p.floor) return out;
+    for (const q of platforms) {
+      if (!q.floor || q.id === p.id || Math.abs(q.top - p.top) > 40) continue;
+      if (Math.abs(q.l - p.r) <= 8) out.push({ x: p.r, q, side: 1 });
+      else if (Math.abs(q.r - p.l) <= 8) out.push({ x: p.l, q, side: -1 });
+    }
+    return out;
+  }
+  // piccolo salto fino a tx (non resta mai a cavallo di due schermi)
+  hopTo(tx) {
+    const T = 2 * 420 / G;
+    this.vy = -420; this.vx = (tx - this.x) / T; this.ground = null; this.follow = null; this.activity = null;
+    this.jumped = true; this.state = 'jump'; if (Math.abs(this.vx) > 5) this.dir = Math.sign(this.vx);
+  }
   // un passo a terra: gestisce bordi, finestre vicine e muri. Ritorna false se bloccato.
   walkStep(dt, env, p, speed, canDrop, canJumpWall) {
     const { bounds: b, platforms } = env;
     const minX = b.x + HALF, maxX = b.x + b.w - HALF;
     this.vx = this.dir * speed;
+    for (const sm of this.seams(platforms, p)) {      // sta per attraversare un monitor: salta oltre la giunzione
+      if (sm.side === this.dir && Math.abs(sm.x - this.x) < HALF + 10 && this.ground) { this.hopTo(sm.x + this.dir * (HALF + 18)); return true; }
+    }
     const nx = this.x + this.vx * dt;
     let blocked = false;
     if (nx < minX || nx > maxX) blocked = true;
@@ -116,6 +136,13 @@ class Walker {
         if (this.x < p.l - 6 || this.x > p.r + 6) { this.ground = null; this.vy = 0; }
         else if (!p.floor && p.top - this.y > 3) { this.follow = { id: p.id, l: p.l, t: 0 }; this.ground = null; this.vy = 0; }
         else { this.y = p.top; this.ground = { id: p.id, l: p.l, r: p.r, top: p.top, floor: !!p.floor, l0: this.ground.l0 != null ? this.ground.l0 : p.l }; }
+      }
+    }
+
+    if (this.ground && this.ground.floor) {      // fermo o appena atterrato sulla giunzione: fa un saltino da una parte
+      const gp = platforms.find((q) => q.id === this.ground.id);
+      for (const sm of this.seams(platforms, gp)) {
+        if (Math.abs(sm.x - this.x) < HALF + 4) { const side = Math.sign(this.x - sm.x) || -sm.side; this.hopTo(sm.x + side * (HALF + 18)); break; }
       }
     }
 
