@@ -18,10 +18,6 @@ Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) 
     npm run dist     # installer (su Windows)
 
 ## Pubblicare una release
-Aggiorna `version` in `package.json`, poi:
-
-    git tag v1.0.1 && git push origin v1.0.1
-
-GitHub Actions costruisce l'installer e lo allega alla release.
+Alza `version` in `package.json` e fai push su `main`: GitHub Actions costruisce l'installer e crea la release `vX.Y.Z` da sola (se quella versione esiste già, non fa nulla).
 
 Note: su macOS serve il permesso Accessibilità; su Linux serve X11. Le finestre come piattaforme funzionano solo su Windows.
