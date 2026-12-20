@@ -55,6 +55,7 @@ public class WinScan {
     var tb = new StringBuilder();
     string toast = "";
     var diag = new StringBuilder();
+    var pops = new StringBuilder();
     IntPtr fgw = GetForegroundWindow();
     EnumWindows(delegate(IntPtr h, IntPtr l) {
       {   // diagnostica: finestre dei processi della shell di Windows (nome classe, titolo di sistema, dimensioni)
@@ -71,6 +72,20 @@ public class WinScan {
         }
       }
       if (!IsWindowVisible(h) || IsIconic(h)) return true;
+      if (h != fgw && pops.Length < 3000) {   // possibili popup (notifiche di qualsiasi app): finestre sempre-in-primo-piano o "tool" di dimensioni da notifica
+        uint pp; GetWindowThreadProcessId(h, out pp);
+        if (pp != skip && (GetWindowLong(h, -20) & 0x88) != 0) {
+          int pk; DwmGetWindowAttribute(h, 14, out pk, 4);
+          RECT pr;
+          if (pk == 0 && (DwmGetWindowAttribute(h, 9, out pr, 16) == 0 || GetWindowRect(h, out pr))) {
+            int pw = pr.R - pr.L, ph = pr.B - pr.T;
+            if (pw >= 250 && pw <= 900 && ph >= 60 && ph <= 520) {
+              var pc = new StringBuilder(128); GetClassNameW(h, pc, 128);
+              pops.Append(h.ToInt64()).Append(",").Append(pr.L).Append(",").Append(pr.T).Append(",").Append(pr.R).Append(",").Append(pr.B).Append(",").Append(pc.ToString().Replace(",", " ")).Append(",").Append(ProcName(pp).Replace(",", " ")).Append(";");
+            }
+          }
+        }
+      }
       if (toast == "" && h != fgw) {   // il popup di una notifica: finestra della shell di Windows, mai in primo piano
         uint tp; GetWindowThreadProcessId(h, out tp);
         if (tp != skip) {
@@ -102,7 +117,7 @@ public class WinScan {
       sb.Append(h.ToInt64()).Append(',').Append(r.L).Append(',').Append(r.T).Append(',').Append(r.R).Append(',').Append(r.B).Append(';');
       return true;
     }, IntPtr.Zero);
-    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString() + "\t" + Flyout(skip) + "\t" + toast + "\t" + diag.ToString();
+    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString() + "\t" + Flyout(skip) + "\t" + toast + "\t" + diag.ToString() + "\t" + pops.ToString();
   }
 }
 "@
@@ -116,7 +131,7 @@ while ($true) {
 `;
 
 class WinWatch {
-  constructor() { this.toast = null; this.toastInfo = ''; this.diag = ''; this.flyout = null; this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
+  constructor() { this.toast = null; this.toastInfo = ''; this.diag = ''; this.pops = []; this.flyout = null; this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
 
   start() {
     if (process.platform !== 'win32') return;
@@ -145,6 +160,7 @@ class WinWatch {
     this.toast = tr.length === 4 && tr.every(Number.isFinite) ? tr : null;
     this.toastInfo = tp.slice(4).join(' | ');
     this.diag = (parts[5] || '').trim();
+    this.pops = (parts[6] || '').trim().split(';').filter(Boolean).map((x) => { const f = x.split(','); return { id: f[0], l: +f[1], t: +f[2], r: +f[3], b: +f[4], cls: f[5] || '', proc: f[6] || '' }; });
     this.rects = (parts[0] || '').trim().split(';').filter(Boolean).map((s) => {
       const [id, l, t, r, b] = s.split(',');
       return { id, l: +l, t: +t, r: +r, b: +b };

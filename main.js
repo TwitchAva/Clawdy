@@ -58,10 +58,29 @@ const notifier = new NotifyWatch((e) => {
 });
 // rilevamento del popup direttamente dalle finestre di Windows (più affidabile di UI Automation)
 let lastDiag = '', diagLogged = 0;
+const NOISE = /^(Shell_|tooltips|TaskList|Xaml|NotifyIcon|SysShadow|IME|MSCTF|Windows\.UI\.Core\.CoreWindow$)/i;
+let popLogged = 0, popSeen = new Set();
+// popup di notifica di qualsiasi app: finestra sempre-in-primo-piano di dimensioni da notifica, nell'angolo in basso a destra di uno schermo
+function popCandidate() {
+  const pops = watcher.pops;
+  if (!pops || !pops.length) return null;
+  for (const d of screen.getAllDisplays()) {
+    const br = screen.dipToScreenPoint({ x: d.workArea.x + d.workArea.width, y: d.workArea.y + d.workArea.height });
+    if (!br) continue;
+    for (const p of pops) {
+      if (!finite(p.l, p.t, p.r, p.b) || NOISE.test(p.cls) && !/ShellExperienceHost|ShellHost|NotificationHost/i.test(p.proc)) continue;
+      if (p.r >= br.x - 90 && p.r <= br.x + 700 && p.b <= br.y + 60 && p.b >= br.y - 320 && p.l >= br.x - 1100) {
+        if (!popSeen.has(p.cls + '|' + p.proc) && popLogged++ < 10) { popSeen.add(p.cls + '|' + p.proc); logErr('popup-candidate', { cls: p.cls, proc: p.proc, rect: [p.l, p.t, p.r, p.b] }); }
+        return [p.l, p.t, p.r, p.b];
+      }
+    }
+  }
+  return null;
+}
 function pollToast() {
   if (!settings.notify) return;
   if (watcher.diag !== lastDiag) { lastDiag = watcher.diag; if (lastDiag && diagLogged++ < 40) logErr('shell-windows', { w: lastDiag.slice(0, 700) }); }
-  const wt = watcher.toast;
+  const wt = watcher.toast || popCandidate();
   if (wt) {
     if (!wasToast) {
       toastAppeared(wt);
