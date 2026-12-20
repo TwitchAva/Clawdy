@@ -70,7 +70,7 @@ const FONT = {
   '0': '111101101101111', '1': '010110010010111', '7': '111001010010010',
 };
 const GLYPH_KEYS = Object.keys(FONT), KEY_COLS = ['#FAF9F5', '#FFD166', '#7FD6C2', '#FF9F68', '#B9A7FF'];
-const glyph = (g, x, y, col) => { const m = FONT[g]; for (let i = 0; i < 15; i++) if (m[i] === '1') r(x + (i % 3) * 1.2, y + Math.floor(i / 3) * 1.2, 1.2, 1.2, col); };
+const glyph = (g, x, y, col) => { const m = FONT[g]; for (let i = 0; i < 15; i++) if (m[i] === '1') r(x + (i % 3) * 0.8, y + Math.floor(i / 3) * 0.8, 0.8, 0.8, col); };
 
 // ---------- eventi ----------
 function handle(ev) {
@@ -83,9 +83,10 @@ function handle(ev) {
     S.bv += 16; S.lean = S.side ? -0.05 : 0.05;
     S.keyTimes.push(now);
     S.flashKey.push({ x: Math.round(a.x), l: 1 });
-    if (S.letters.length < 16) {       // una letterina (a caso: non legge mai cosa scrivi) salta fuori dalle mani
+    if (S.letters.length < 3 && now - (S.lastLetter || 0) > 450 && Math.random() < 0.6) {
+      S.lastLetter = now;       // una letterina (a caso: non legge mai cosa scrivi) salta fuori dalle mani
       const g = GLYPH_KEYS[Math.floor(Math.random() * GLYPH_KEYS.length)];
-      S.letters.push({ g, x: (S.side ? 9 : 23) + Math.random() * 6, y: 3.5, vx: (S.side ? -1 : 1) * (0.5 + Math.random() * 3), vy: -(2 + Math.random() * 2), life: 1, col: KEY_COLS[Math.floor(Math.random() * KEY_COLS.length)], ph: Math.random() * 6 });
+      S.letters.push({ g, x: (S.side ? 11 : 22) + Math.random() * 5, y: 4.5, vx: (S.side ? -1 : 1) * (0.3 + Math.random() * 1.2), vy: -(1.5 + Math.random() * 1.5), life: 1, col: KEY_COLS[Math.floor(Math.random() * KEY_COLS.length)], ph: Math.random() * 6 });
     }
   } else if (ev.t === 'click') {
     if (mode === 'desk') S.lastKey = now;
@@ -375,7 +376,7 @@ function draw(now) {
     ctx.globalAlpha = 1;
   }
   // note musicali
-  for (const l of S.letters) { ctx.globalAlpha = Math.max(0, Math.min(1, l.life * 1.6)); glyph(l.g, Math.round(l.x + Math.sin(S.t * 6 + l.ph) * 0.8), Math.round(l.y), l.col); }
+  for (const l of S.letters) { ctx.globalAlpha = Math.max(0, Math.min(0.85, l.life * 1.4)); glyph(l.g, Math.round(l.x + Math.sin(S.t * 6 + l.ph) * 0.8), Math.round(l.y), l.col); }
   ctx.globalAlpha = 1;
   if (S.notes.length) {
     ctx.fillStyle = COL.note; ctx.font = `bold ${Math.round(3.5 * U)}px sans-serif`;
@@ -419,7 +420,7 @@ function loop(now) {
   if (S.music && S.state !== 'sleep' && S.state !== 'held' && Math.random() < dt * (S.state === 'dance' ? 3 : 1.2)) S.notes.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 3 : 29 + Math.random() * 3, y: 9, vx: (Math.random() - 0.5) * 3, life: 1, ch: Math.random() < 0.5 ? '♪' : '♫' });
   S.notes.forEach((n) => { n.y -= dt * 7; n.x += n.vx * dt; n.life -= dt * 0.55; });
   S.notes = S.notes.filter((n) => n.life > 0);
-  S.letters.forEach((l) => { l.vy += dt * 3; l.y += l.vy * dt; l.x += l.vx * dt; l.vx *= 0.985; l.life -= dt * 1.2; });
+  S.letters.forEach((l) => { l.vy += dt * 3; l.y += l.vy * dt; l.x += l.vx * dt; l.vx *= 0.985; l.life -= dt * 1.1; });
   S.letters = S.letters.filter((l) => l.life > 0);
   const sleeping = draw(now);
   if (S.wasSleeping && !sleeping) { S.bv -= 22; playEmote('surprise'); } // si sveglia di soprassalto
