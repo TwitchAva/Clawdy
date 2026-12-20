@@ -153,7 +153,7 @@ function createWindow() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 380, height: 630, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
+    width: 380, height: 880, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
