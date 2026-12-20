@@ -24,7 +24,9 @@ while ($true) {
     if ($s) {
       $p = Await ($s.TryGetMediaPropertiesAsync()) $propType
       $st = [string]$s.GetPlaybackInfo().PlaybackStatus
-      $o = @{ status = $st; title = [string]$p.Title; artist = [string]$p.Artist }
+      $pt = ''
+      try { $pt = [string]$p.PlaybackType } catch {}
+      $o = @{ status = $st; title = [string]$p.Title; artist = [string]$p.Artist; album = [string]$p.AlbumTitle; app = [string]$s.SourceAppUserModelId; type = $pt }
       [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress))
     } else { [Console]::Out.WriteLine('{"status":"None"}') }
   } catch { [Console]::Out.WriteLine('{"status":"None"}') }
@@ -32,6 +34,17 @@ while ($true) {
   Start-Sleep -Seconds 2
 }
 `;
+
+// Musica o video? Windows dice solo "in riproduzione": guardo app, tipo e album.
+function classify(j) {
+  const app = (j.app || '').toLowerCase(), type = (j.type || '').toLowerCase();
+  const album = (j.album || '').trim(), artist = j.artist || '';
+  if (/spotify|applemusic|itunes|zunemusic|groove|deezer|tidal|amazonmusic|foobar|winamp|musicbee|soundcloud|pandora/.test(app)) return 'music';
+  if (album || type === 'music' || / - topic$/i.test(artist)) return 'music';        // YouTube Music, brani con album
+  if (/netflix|primevideo|disney|hbo|vlc|movies|video|mpc|potplayer|plex|kodi|twitch|crunchyroll|zoom|teams|meet/.test(app) || type === 'video') return 'video';
+  if (/chrome|msedge|edge|firefox|brave|opera|vivaldi|arc/.test(app)) return 'video';  // browser senza segnali musicali: probabilmente un video (YouTube)
+  return 'music';
+}
 
 class MediaWatch {
   constructor(onChange) { this.onChange = onChange; this.proc = null; this.buf = ''; this.last = ''; }
@@ -55,10 +68,11 @@ class MediaWatch {
     this.last = line;
     try {
       const j = JSON.parse(line);
-      this.onChange({ playing: j.status === 'Playing', title: j.title || '', artist: j.artist || '' });
+      const kind = classify(j);
+      this.onChange({ playing: j.status === 'Playing' && kind === 'music', kind, title: j.title || '', artist: j.artist || '' });
     } catch {}
   }
   stop() { try { this.proc && this.proc.kill(); } catch {} }
 }
 
-module.exports = { MediaWatch };
+module.exports = { MediaWatch, classify };
