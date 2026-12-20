@@ -31,12 +31,22 @@ const media = new MediaWatch((m) => {
 }, () => watcher.titles);
 let toastRect = null;           // posizione del popup della notifica (pixel fisici), se c'è
 let toastCallUntil = 0;
+let toastAt = 0, toastHit = false, lastFlyout = null;
+const sdip = (x, y) => screen.screenToDipPoint({ x, y });
+// il corpo di Clawdy tocca il rettangolo (pixel fisici)? -> in DIP
+function bodyHits(rect, pose) {
+  if (!rect || !pose) return false;
+  const a = sdip(rect[0], rect[1]), b = sdip(rect[2], rect[3]);
+  if (!a || !b || !finite(a.x, a.y, b.x, b.y)) return false;
+  return pose.x + 30 > a.x && pose.x - 30 < b.x && pose.y > a.y && pose.y - 45 < b.y;
+}
+let lastPose = null;
 const notifier = new NotifyWatch((e) => {
   if (!settings.notify) return;
   if (e.t === 'app') brain.event('notify', { text: e.text || '' });
   else if (e.t === 'toast') {
     brain.event('notify', { text: e.text || '' });
-    toastRect = e.rect;
+    toastRect = e.rect; toastAt = Date.now(); toastHit = false;
     if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
   } else if (e.t === 'rect') toastRect = e.rect;
   else if (e.t === 'gone') { toastRect = null; toastCallUntil = 0; }
@@ -217,6 +227,18 @@ function tickInner() {
   overSprite = !!over;
   if (!!over === !!ignoring) { win.setIgnoreMouseEvents(!over, { forward: true }); ignoring = !over; }
 
+  lastPose = r;
+  // la notifica entra da destra: se Clawdy è sul suo cammino lo colpisce e lo spinge via a sinistra
+  if (toastRect && !toastHit && now - toastAt < 1200 && !drag && bodyHits(toastRect, r)) {
+    toastHit = true; toastCallUntil = 0; walker.knock(-1, 600); brain.event('knocked', { by: 'toast' });
+  }
+  // il menu Start (o ricerca) si apre e lo spara via, lontano dal centro del menu
+  const fl = watcher.flyout;
+  if (fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
+    const a = sdip(fl[0], fl[1]), b = sdip(fl[2], fl[3]);
+    walker.knock(r.x < (a.x + b.x) / 2 ? -1 : 1, 900); brain.event('knocked', { by: 'start' });
+  }
+  lastFlyout = fl;
   if (r.toastFall) brain.event('toastFall');
   if (r.landed && r.onToast) brain.event('toastLand');
   if (r.actStart) brain.event('activity', { name: r.actStart });

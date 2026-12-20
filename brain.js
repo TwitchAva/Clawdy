@@ -93,6 +93,13 @@ function composeFall() {
   const b = pickOr(["the notification ditched me", 'that was my seat', 'rude', 'I was using that', 'gravity is not my friend', 'I meant to do that', 'no warning, huh', "that's what I get", 'landing: 6 out of 10', 'my pixels!', 'it left without me'], 0.75);
   return (a + (b ? ', ' + b : '') + pick(['!', '...', '!', '!!'])).replace(/\s+/g, ' ');
 }
+function composeHit(by) {
+  const a = pick(['Ouch!', 'Oof!', 'Ow!', 'Waaah!', 'Hey!', 'Ack!', 'Yeouch!']);
+  const b = by === 'start'
+    ? pickOr(['The Start menu bonked me!', 'Watch where you open that!', 'It came out of nowhere!', 'Start menu, really?', 'I was standing there!'], 0.8)
+    : pickOr(['The notification slammed into me!', 'That thing hits hard!', 'Rude entrance!', 'I did not see that coming!', 'A little warning next time?', 'Right in the pixels!'], 0.8);
+  return (a + ' ' + b).trim();
+}
 const CHAT_RANGE = { chatty: [20, 50], normal: [45, 100], quiet: [120, 240] };
 
 class Brain {
@@ -167,6 +174,7 @@ class Brain {
         this.speak(composeNotify(name, /^(a |your )/.test(name)), pick(['surprise', 'lookaround', 'nod', 'wave', null]), true);
         break;
       }
+      case 'knocked': if (this.ok('knocked', 6)) this.speak(composeHit(d.by), pick(['dizzy', 'shake', 'surprise']), true); break;
       case 'toastFall': if (Math.random() < 0.65 && this.ok('toastFall', 10)) this.speak(composeFall(), pick(['shake', 'dizzy', 'sigh', 'laugh', null]), true); break;
       case 'toastLand': if (Math.random() < 0.3 && this.ok('toastLand', 20)) this.speak(pick(["Nice seat!", "Front row!", "Surfing the notification!", "Hold on tight...", "Wheee, it's moving!", "Best view ever."]), null); break;
       case 'fg': {

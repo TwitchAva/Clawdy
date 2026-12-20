@@ -14,6 +14,8 @@ class Walker {
 
   hold(x, y) { this.activity = null; this.follow = null; this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
   release(vx, vy) { this.held = false; this.vx = clamp(vx, -3000, 3000); this.vy = clamp(vy, -2600, 2600); this.ground = null; }
+  // colpito da qualcosa (notifica, menu Start): schizza via nella direzione dx
+  knock(dx, up) { this.held = false; this.activity = null; this.follow = null; this.ground = null; this.bounces = 0; this.vx = dx * (1100 + rnd(0, 500)); this.vy = -(up || 650) - rnd(0, 200); this.dir = dx > 0 ? -1 : 1; this.jumped = true; }
   poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.follow = null; this.jumped = true; } }
 
   planJump(q) {

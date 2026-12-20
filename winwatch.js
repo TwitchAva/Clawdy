@@ -24,6 +24,16 @@ public class WinScan {
     var s = new StringBuilder(256); GetWindowTextW(h, s, 256);
     return s.ToString().Replace("\t", " ");
   }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+  // Menu Start / ricerca / centro notifiche: finestre "CoreWindow" in primo piano -> ne dà il rettangolo
+  public static string Flyout(uint skip) {
+    IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero) return "";
+    uint pid; GetWindowThreadProcessId(h, out pid); if (pid == skip) return "";
+    var c = new StringBuilder(128); GetClassNameW(h, c, 128);
+    if (c.ToString() != "Windows.UI.Core.CoreWindow") return "";
+    RECT r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) return "";
+    return r.L + "," + r.T + "," + r.R + "," + r.B;
+  }
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] static extern int GetWindowTextLengthW(IntPtr h);
@@ -47,7 +57,7 @@ public class WinScan {
       sb.Append(h.ToInt64()).Append(',').Append(r.L).Append(',').Append(r.T).Append(',').Append(r.R).Append(',').Append(r.B).Append(';');
       return true;
     }, IntPtr.Zero);
-    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString();
+    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString() + "\t" + Flyout(skip);
   }
 }
 "@
@@ -61,7 +71,7 @@ while ($true) {
 `;
 
 class WinWatch {
-  constructor() { this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
+  constructor() { this.flyout = null; this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
 
   start() {
     if (process.platform !== 'win32') return;
@@ -83,6 +93,8 @@ class WinWatch {
     const parts = line.split('\t');
     this.fg = (parts[1] || '').trim();
     this.titles = (parts[2] || '').split('<|>').map((x) => x.trim()).filter(Boolean);
+    const f = (parts[3] || '').trim().split(',').map(Number);
+    this.flyout = f.length === 4 && f.every(Number.isFinite) ? f : null;
     this.rects = (parts[0] || '').trim().split(';').filter(Boolean).map((s) => {
       const [id, l, t, r, b] = s.split(',');
       return { id, l: +l, t: +t, r: +r, b: +b };
