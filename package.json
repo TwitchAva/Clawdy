@@ -3,7 +3,58 @@
   "version": "1.0.0",
   "description": "Clawdy: buddy da desktop stile bongo cat: reagisce a tastiera e mouse globali",
   "main": "main.js",
-  "scripts": { "start": "electron .", "demo": "electron . --demo" },
-  "dependencies": { "uiohook-napi": "^1.5.4" },
-  "devDependencies": { "electron": "^33.0.0" }
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "uiohook-napi": "^1.5.4",
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "author": "TwitchAva",
+  "build": {
+    "appId": "com.twitchava.clawdy",
+    "productName": "Clawdy",
+    "npmRebuild": false,
+    "files": [
+      "main.js",
+      "walker.js",
+      "winwatch.js",
+      "renderer.js",
+      "preload.js",
+      "index.html",
+      "assets/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/uiohook-napi/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "TwitchAva",
+      "repo": "Clawdy",
+      "releaseType": "release"
+    }
+  }
 }

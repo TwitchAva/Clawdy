@@ -1,16 +1,27 @@
 # Clawdy
 
-Clawd sul desktop, stile bongo cat. Reagisce a tastiera e mouse di tutto il sistema.
+Buddy da desktop stile bongo cat. Cammina sul desktop, salta sulle finestre e reagisce a tastiera e mouse di tutto il sistema (non solo a Claude).
 
+## Installazione (Windows)
+Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) e avvialo. Se Clawdy è già installato, l'installer lo aggiorna. Una volta installato, si aggiorna da solo quando esce una nuova release.
+
+## Comportamento
+- Cammina, si ferma, dorme dopo 45 s senza input.
+- Le finestre aperte sono piattaforme: ci salta sopra, ci cammina, cade dai bordi, e viene portato in giro se sposti la finestra. I loro lati sono muri.
+- Quando scrivi o clicchi si ferma, sale una scrivania e picchia i tasti.
+- Scrittura veloce: occhi socchiusi, saltelli, cuoricini. Gli occhi seguono il cursore.
+- Tasto destro sull'icona nella tray: "Cammina sul desktop" / "Scrivania fissa", controllo aggiornamenti, esci.
+
+## Sviluppo
     npm install
-    npm start
+    npm start        # avvia
+    npm run dist     # installer (su Windows)
 
-- Tasti: Clawd picchia sulla tastiera alternando le zampe
-- Click: zampa sul mouse
-- Rotellina: dondola
-- Mouse: gli occhi ti seguono
-- Scrivi veloce: occhi socchiusi, saltelli e cuoricini
-- 20 s di inattività: dorme (Zzz)
-- Trascina per spostarlo, tasto destro per il menu (click-through, reset, esci)
+## Pubblicare una release
+Aggiorna `version` in `package.json`, poi:
 
-Note: macOS richiede il permesso Accessibilità; su Linux serve X11 (Wayland non è supportato dall'hook globale).
+    git tag v1.0.1 && git push origin v1.0.1
+
+GitHub Actions costruisce l'installer e lo allega alla release.
+
+Note: su macOS serve il permesso Accessibilità; su Linux serve X11. Le finestre come piattaforme funzionano solo su Windows.
