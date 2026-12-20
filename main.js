@@ -236,7 +236,8 @@ function tickInner() {
   const fl = watcher.flyout;
   if (fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
     const a = sdip(fl[0], fl[1]), b = sdip(fl[2], fl[3]);
-    walker.knock(r.x < (a.x + b.x) / 2 ? -1 : 1, 900); brain.event('knocked', { by: 'start' });
+    walker.knock(r.x < (a.x + b.x) / 2 ? -1 : 1, 1350, 250 + Math.random() * 300);   // il menu sale dal basso: soprattutto in alto, un po' di lato
+    brain.event('knocked', { by: 'start' });
   }
   lastFlyout = fl;
   if (r.toastFall) brain.event('toastFall');

@@ -110,8 +110,8 @@ Clawdy lives in the same space as your windows — so it can get in their way.
 <b>Notification from the right?</b><br>Ouch. If it's standing where the popup slides in, it gets bowled over.
 </td>
 <td width="50%" align="center">
-<img src="docs/media/scene-start-menu-hit.gif" alt="The Start menu knocks Clawdy away" width="100%"><br>
-<b>Opening the Start menu?</b><br>Clawdy standing nearby gets launched clear across the screen.
+<img src="docs/media/scene-start-menu-launch.gif" alt="The Start menu knocks Clawdy away" width="100%"><br>
+<b>Opening the Start menu?</b><br>Clawdy standing nearby gets launched straight up into the air.
 </td>
 </tr>
 </table>
