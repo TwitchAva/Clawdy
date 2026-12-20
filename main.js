@@ -124,7 +124,7 @@ const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch
 const sendMusic = () => send('music', music.playing && settings.dance);
 
 // ---- log degli errori (per capire i problemi senza finestre di errore) ----
-function logErr(what, extra) {
+function logErr(what, extra) {   // (v. anche l'avvio: riga 'start' con la versione)
   try {
     fs.appendFileSync(path.join(app.getPath('userData'), 'clawdy-errors.log'), `${new Date().toISOString()} ${what} ${extra ? JSON.stringify(extra) : ''}\n`);
   } catch {}
@@ -280,7 +280,8 @@ function tickInner() {
   });
   if (!finite(r.x, r.y)) { logErr('posa non valida', { r, platforms: wd.platforms.length }); walker.started = false; return; }
   if (Math.abs(r.x) > 1e5 || Math.abs(r.y) > 1e5) { logErr('posa fuori schermo', { x: r.x, y: r.y }); walker.started = false; return; }
-  win.setPosition(Math.round(r.x - FEET.x) || 0, Math.round(r.y - FEET.y) || 0);   // || 0: Math.round può dare -0, che Electron rifiuta ("conversion failure")
+  const px = (Math.round(r.x - FEET.x) | 0), py = (Math.round(r.y - FEET.y) | 0);   // | 0: intero vero (Math.round può dare -0, che Electron rifiuta)
+  try { win.setPosition(px, py); } catch (e) { logErr('setPosition', { px, py, rx: String(r.x), ry: String(r.y), msg: e.message, v: app.getVersion() }); }
 
   // bolla: la tiene dentro lo schermo
   const d = screen.getDisplayNearestPoint({ x: r.x, y: r.y }).bounds;
@@ -401,6 +402,7 @@ function checkUpdates(manual) {
 if (!app.requestSingleInstanceLock()) app.quit();
 
 app.whenReady().then(() => {
+  logErr("start", { v: app.getVersion() });
   loadSettings();
   brain.setChat(settings.chat);
   createWindow();
