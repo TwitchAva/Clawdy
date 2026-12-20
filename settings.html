@@ -24,6 +24,7 @@
   <label><input type="checkbox" id="dance"> Dance when music is playing</label>
   <label><input type="checkbox" id="activities"> Random activities when bored (skate, fishing, reading…)</label>
   <label><input type="checkbox" id="sleep"> Fall asleep after 20 s of inactivity</label>
+  <label><input type="checkbox" id="tray"> Show icon in the system tray (next to the clock)</label>
   <label><input type="checkbox" id="notify"> Comment on notifications (app name only)</label>
 </fieldset>
 <div class="foot"><span id="ver"></span><span><button class="sec" id="upd">Check for updates</button><button id="quit">Quit Clawdy</button></span></div>
@@ -31,7 +32,7 @@
 const $ = (s) => document.querySelector(s);
 api.getSettings().then(({ settings: s, version }) => {
   document.querySelector(`input[name=area][value=${s.area}]`).checked = true;
-  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify; $('#activities').checked = s.activities;
+  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify; $('#tray').checked = s.tray; $('#activities').checked = s.activities;
   $('#ver').textContent = 'Version ' + version;
 });
 document.querySelectorAll('input[name=area]').forEach((e) => e.onchange = () => api.setSetting('area', e.value));
@@ -42,5 +43,6 @@ $('#dance').onchange = (e) => api.setSetting('dance', e.target.checked);
 $('#sleep').onchange = (e) => api.setSetting('sleep', e.target.checked);
 $('#notify').onchange = (e) => api.setSetting('notify', e.target.checked);
 $('#activities').onchange = (e) => api.setSetting('activities', e.target.checked);
+$('#tray').onchange = (e) => api.setSetting('tray', e.target.checked);
 $('#upd').onclick = () => api.checkUpdates(); $('#quit').onclick = () => api.quit();
 </script></body></html>

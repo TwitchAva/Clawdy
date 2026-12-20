@@ -13,7 +13,7 @@ catch (e) { console.error('uiohook-napi non disponibile, niente input globale:',
 
 const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
 const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
-const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true };
+const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true };
 
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
@@ -65,8 +65,21 @@ function setSetting(k, v) {
   const before = mode();
   settings[k] = v; saveSettings();
   brain.setChat(settings.chat);
+  if (k === 'tray') applyTray();
   if (mode() !== before) createWindow();
   sendMusic();
+}
+
+// ---- icona nella tray (vicino all'orologio), attivabile dalle impostazioni ----
+function applyTray() {
+  if (settings.tray && !tray) {
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 }));
+    tray.setToolTip('Clawdy');
+    tray.setContextMenu(menu());
+    tray.on('double-click', openSettings);
+  } else if (!settings.tray && tray) {
+    tray.destroy(); tray = null;
+  }
 }
 
 // ---- finestra ----
@@ -90,7 +103,7 @@ function createWindow() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 380, height: 570, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
+    width: 380, height: 600, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
@@ -277,10 +290,7 @@ app.whenReady().then(() => {
   loadSettings();
   brain.setChat(settings.chat);
   createWindow();
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 }));
-  tray.setToolTip('Clawdy');
-  tray.setContextMenu(menu());
-  tray.on('double-click', openSettings);
+  applyTray();
   ipcMain.on('menu', () => menu().popup({ window: win }));
   ipcMain.on('press', () => {
     const cur = screen.getCursorScreenPoint();
