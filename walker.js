@@ -57,6 +57,7 @@ class Walker {
     const minX = b.x + HALF, maxX = b.x + b.w - HALF;
     this.vx = this.dir * speed;
     for (const sm of this.seams(platforms, p)) {      // sta per attraversare un monitor: salta oltre la giunzione
+      if (this.keep && p.id === this.keep && sm.q.id !== this.keep && sm.side === this.dir && Math.abs(sm.x - this.x) < HALF + 10) { this.dir = -this.dir; this.vx = 0; return false; }   // resta dove stai lavorando
       if (sm.side === this.dir && Math.abs(sm.x - this.x) < HALF + 10 && this.ground) { this.hopTo(sm.x + this.dir * (HALF + 18)); return true; }
     }
     const nx = this.x + this.vx * dt;
@@ -149,8 +150,23 @@ class Walker {
     if (this.ground) {
       const p = platforms.find((q) => q.id === this.ground.id);
       this.vy = 0;
+      // incuriosito: se il cursore è su un altro monitor, lo raggiunge (e non va mai sul monitor dove non stai lavorando)
+      const floors = platforms.filter((q) => q.floor);
+      const cf = env.cursor ? floors.find((q) => env.cursor.x >= q.l && env.cursor.x < q.r) : null;
+      const mf = floors.find((q) => this.x >= q.l && this.x < q.r);
+      this.keep = cf ? cf.id : null;
+      const curious = !!(cf && mf && cf.id !== mf.id && !env.asleep && !env.petting && floors.length > 1);
+      if (curious) { this.curiousT = (this.curiousT || 0) + dt; } else this.curiousT = 0;
       if (env.asleep || env.typing || env.petting || env.dancing) this.activity = null;
-      if (env.asleep) { this.state = 'sleep'; this.vx = 0; }
+      if (curious) this.activity = null;
+      if (curious && this.curiousT > 7 && cf) {          // nessuna strada a piedi (monitor sfalsati): ricompare dall'alto sul monitor giusto
+        this.x = clamp(env.cursor.x, cf.l + HALF + 10, cf.r - HALF - 10); this.y = Math.max(env.bounds.y + BODY_H + 10, cf.top - 400); this.ground = null; this.vy = 0; this.vx = 0; this.curiousT = 0;
+      } else if (curious) {
+        this.dir = Math.sign((cf.l + cf.r) / 2 - this.x) || 1;
+        this.walkStep(dt, env, p, 190, true, false); this.running = true;
+        if (this.ground) this.state = 'walk';
+      }
+      else if (env.asleep) { this.state = 'sleep'; this.vx = 0; }
       else if (env.typing) { this.state = 'bongo'; this.vx = 0; }
       else if (env.petting) { this.state = 'idle'; this.vx = 0; }
       else if (env.dancing) { this.state = 'dance'; this.vx = 0; }
