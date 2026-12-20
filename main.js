@@ -280,7 +280,7 @@ function tickInner() {
   });
   if (!finite(r.x, r.y)) { logErr('posa non valida', { r, platforms: wd.platforms.length }); walker.started = false; return; }
   if (Math.abs(r.x) > 1e5 || Math.abs(r.y) > 1e5) { logErr('posa fuori schermo', { x: r.x, y: r.y }); walker.started = false; return; }
-  win.setPosition(Math.round(r.x - FEET.x), Math.round(r.y - FEET.y));
+  win.setPosition(Math.round(r.x - FEET.x) || 0, Math.round(r.y - FEET.y) || 0);   // || 0: Math.round può dare -0, che Electron rifiuta ("conversion failure")
 
   // bolla: la tiene dentro lo schermo
   const d = screen.getDisplayNearestPoint({ x: r.x, y: r.y }).bounds;
