@@ -77,6 +77,22 @@ const SEASON = (d) => {
   if (m === 2 && day === 14) return "Happy Valentine's Day! You're my favorite human.";
   return null;
 };
+// Frasi composte a pezzi (apertura + corpo + coda, ognuno opzionale) per non ripetersi mai uguali
+const pickOr = (a, p = 0.5) => (Math.random() < p ? pick(a) : '');
+function composeNotify(name, plural) {
+  const open = pickOr(['Uh,', 'Ooh,', 'Psst,', 'Hey,', 'Oh!', 'Ding!', 'Look!', 'Heads up:', 'Ahem,'], 0.8);
+  const body = plural
+    ? pick([`a notification from ${name}`, `${name} just pinged you`, `${name} wants your attention`, `something from ${name}`, `${name} has news`])
+    : pick([`a message from ${name}`, `${name} just pinged you`, `${name} is calling you`, `${name} wants you`, `new stuff from ${name}`, `somebody's poking you on ${name}`]);
+  const tail = pickOr([' Peek at it?', " Might be important!", ' Or spam. Who knows.', " Go on, I'll wait.", ' I\'m nosy, tell me later!', ' Pretty sure it can wait... or not.', ' Ooh, mystery.'], 0.55);
+  const s = `${open} ${body}!${tail}`.trim().replace(/\s+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function composeFall() {
+  const a = pick(['Ouch', 'Oof', 'Ow', 'Whoa', 'Eek', 'Yikes', 'Oh no', 'Aaah', 'Hey']);
+  const b = pickOr(["the notification ditched me", 'that was my seat', 'rude', 'I was using that', 'gravity is not my friend', 'I meant to do that', 'no warning, huh', "that's what I get", 'landing: 6 out of 10', 'my pixels!', 'it left without me'], 0.75);
+  return (a + (b ? ', ' + b : '') + pick(['!', '...', '!', '!!'])).replace(/\s+/g, ' ');
+}
 const CHAT_RANGE = { chatty: [20, 50], normal: [45, 100], quiet: [120, 240] };
 
 class Brain {
@@ -146,14 +162,13 @@ class Brain {
       case 'notify': {
         if (!this.ok('notify', 4)) break;
         const m = NOTIFS.find((n) => n[0].test(d.text || ''));
-        if (!m) { this.speak(pick(NOTIF_GENERIC), 'lookaround', true); break; }
+        if (!m) { this.speak(pick(NOTIF_GENERIC), pick(['lookaround', 'surprise', null]), true); break; }
         const name = m[1];
-        const lines = /^(a |your )/.test(name)
-          ? [`Uh, a notification from ${name}!`, `Ooh, ${name} wants your attention!`, `Ding! It's ${name}.`]
-          : [`Uh, a message from ${name}!`, `Ooh, ${name} is calling you!`, `Ding! ${name} says hi.`, `A ${name} notification! Peek at it?`];
-        this.speak(pick(lines), pick(['surprise', 'lookaround', 'nod']), true);
+        this.speak(composeNotify(name, /^(a |your )/.test(name)), pick(['surprise', 'lookaround', 'nod', 'wave', null]), true);
         break;
       }
+      case 'toastFall': if (Math.random() < 0.65 && this.ok('toastFall', 10)) this.speak(composeFall(), pick(['shake', 'dizzy', 'sigh', 'laugh', null]), true); break;
+      case 'toastLand': if (Math.random() < 0.3 && this.ok('toastLand', 20)) this.speak(pick(["Nice seat!", "Front row!", "Surfing the notification!", "Hold on tight...", "Wheee, it's moving!", "Best view ever."]), null); break;
       case 'fg': {
         const title = d.title || '';
         const m = APPS.find((a) => a[0].test(title));

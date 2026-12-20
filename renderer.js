@@ -91,7 +91,7 @@ if (window.api) {
   window.api.onMusic((on) => { S.music = !!on; });
   window.api.onUpdate((on) => { S.update = !!on; });
   window.api.onPose((p) => {
-    S.dir = p.dir; S.state = p.state; S.shift = p.shift || 0; S.act = p.activity || null; S.moon = !!p.moon;
+    S.dir = p.dir; S.state = p.state; S.shift = p.shift || 0; S.act = p.activity || null; S.moon = !!p.moon; S.run = !!p.running;
     if (p.landed) S.bv += Math.min(26, 8 + p.impact / 60);
     if (p.jumped) S.bv -= 14;
   });
@@ -385,7 +385,7 @@ function loop(now) {
     if (a.hold > 0) { a.hold -= dt; a.v = lerp(a.v, 1, Math.min(1, dt * 40)); }
     else a.v = Math.max(0, a.v - dt * 4.5);
   });
-  if (mode === 'walk' && S.state === 'walk') S.phase += dt * (S.act === 'chase' ? 14 : S.moon ? 6 : 9);
+  if (mode === 'walk' && S.state === 'walk') S.phase += dt * (S.run ? 20 : S.act === 'chase' ? 14 : S.moon ? 6 : 9);
   const sceneTarget = mode === 'desk' || now - S.lastKey < 2500 ? 1 : 0;
   S.scene = lerp(S.scene, sceneTarget, Math.min(1, dt * 7));
   S.clickFx = Math.max(0, S.clickFx - dt * 3);

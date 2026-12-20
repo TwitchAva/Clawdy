@@ -91,7 +91,8 @@ class Walker {
   out(extra) {
     return Object.assign({ x: this.x, y: this.y, dir: this.dir, state: this.state, vy: this.vy,
       landed: this.landed, jumped: this.jumped, impact: this.impact, onWindow: !!(this.ground && !this.ground.floor),
-      activity: this.activity, moon: this.activity === 'moonwalk', actStart: this.actStart, actEnd: this.actEnd }, extra);
+      activity: this.activity, moon: this.activity === 'moonwalk', actStart: this.actStart, actEnd: this.actEnd,
+      onToast: !!(this.ground && this.ground.id === 'toast'), toastFall: this.toastFall, running: this.running }, extra);
   }
 
   // env: { bounds:{x,y,w,h}, spawn:{x,y}, platforms, typing, asleep, dancing, petting }
@@ -99,18 +100,20 @@ class Walker {
     const { bounds: b, platforms } = env;
     const minX = b.x + HALF, maxX = b.x + b.w - HALF;
     if (!this.started || !Number.isFinite(this.x) || !Number.isFinite(this.y) || !Number.isFinite(this.vx) || !Number.isFinite(this.vy)) this.place(env.spawn.x, env.spawn.y);   // difesa: mai posizioni non valide
-    this.landed = false; this.jumped = false; this.impact = 0; this.actStart = null; this.actEnd = null;
+    this.landed = false; this.jumped = false; this.impact = 0; this.actStart = null; this.actEnd = null; this.toastFall = false; this.running = false;
     if (this.held) { this.state = 'held'; return this.out(); }
 
     // segue la piattaforma su cui sta: se la finestra sale lo porta con sé, se scende resta a mezz'aria e cade
     if (this.ground) {
       const p = platforms.find((q) => q.id === this.ground.id);
-      if (!p) { this.ground = null; this.vy = 0; }
-      else {
+      if (!p) { if (this.ground.id === 'toast') this.toastFall = true; this.ground = null; this.vy = 0; }
+      else if (p.toast && p.l - (this.ground.l0 != null ? this.ground.l0 : p.l) > 18) {    // la notifica scivola via: cade giù
+        this.toastFall = true; this.ground = null; this.vy = 0; this.vx = 50 + rnd(0, 60); this.dir = 1;
+      } else {
         if (!p.floor) this.x += p.l - this.ground.l;
         if (this.x < p.l - 6 || this.x > p.r + 6) { this.ground = null; this.vy = 0; }
         else if (!p.floor && p.top - this.y > 3) { this.follow = { id: p.id, l: p.l, t: 0 }; this.ground = null; this.vy = 0; }
-        else { this.y = p.top; this.ground = { id: p.id, l: p.l, r: p.r, top: p.top, floor: !!p.floor }; }
+        else { this.y = p.top; this.ground = { id: p.id, l: p.l, r: p.r, top: p.top, floor: !!p.floor, l0: this.ground.l0 != null ? this.ground.l0 : p.l }; }
       }
     }
 
@@ -123,6 +126,14 @@ class Walker {
       else if (env.petting) { this.state = 'idle'; this.vx = 0; }
       else if (env.dancing) { this.state = 'dance'; this.vx = 0; }
       else {
+        const goalQ = env.goal ? platforms.find((q) => q.id === env.goal) : null;
+        if (this.ground.id === 'toast') { this.activity = null; this.vx = 0; this.state = 'idle'; }   // resta in piedi sulla notifica finché c'è
+        else if (goalQ && this.ground.id !== goalQ.id && this.y - goalQ.top > 10 && this.y - goalQ.top < REACH) {
+          // corre verso la notifica e ci salta sopra appena può
+          this.activity = null;
+          if (this.planJump(goalQ)) { this.action = 'idle'; this.timer = 1; }
+          else { this.dir = Math.sign((goalQ.l + goalQ.r) / 2 - this.x) || 1; this.walkStep(dt, env, p, 460, false, false); this.running = true; if (this.ground) this.state = 'walk'; }
+        } else {
         // attività di noia (skate, lettura, pesca...)
         if (this.activity) {
           this.actT -= dt;
@@ -154,6 +165,7 @@ class Walker {
           if (!this.activity && this.ground && this.action === 'walk') this.walkStep(dt, env, p, WALK, this.dropOk, true);
           else if (!this.activity) this.vx = 0;
           if (!this.activity && this.ground) this.state = this.action === 'walk' && Math.abs(this.vx) > 1 ? 'walk' : 'idle';
+        }
         }
       }
     }

@@ -12,7 +12,7 @@ Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) 
 - Se lo lanci, rimbalza.
 - Quando si annoia (10 s senza che tu faccia niente) si inventa qualcosa: skate sulla barra delle applicazioni con ollie e kickflip, legge un libro, pesca, fa il giocoliere, beve un caffè, fa gli addominali, cammina all'indietro (moonwalk) o rincorre il cursore. Si può spegnere nelle impostazioni.
 - Ha un carattere: commenti diversi per giorno, notte, stagioni, ore passate insieme; se lo punzecchi troppo gli girano le stelline.
-- Commenta (in inglese, con fumetti) cosa fai: app in uso, scrittura veloce, notifiche, ore del giorno.
+- Commenta (in inglese, con fumetti) cosa fai: app in uso, scrittura veloce, ore del giorno. Quando arriva una notifica (a volte, a caso) corre a saltarci sopra mentre ti avvisa, e quando la notifica scivola via cade commentando ("ouch…") — le frasi sono composte a pezzi, quindi quasi mai uguali.
 - Dopo 20 s di inattività dorme e si sveglia di soprassalto.
 - Tasto destro o icona nella tray: **Settings…** e **Quit**.
 

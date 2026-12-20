@@ -29,7 +29,18 @@ const media = new MediaWatch((m) => {
   music = m; brain.event('music', m); sendMusic();
   logErr('media', { app: m.app, type: m.type, kind: m.kind, hasAlbum: m.hasAlbum, playing: m.playing });   // per capire i casi dubbi (senza titoli né artisti)
 }, () => watcher.titles);
-const notifier = new NotifyWatch((text) => { if (settings.notify) brain.event('notify', { text }); });
+let toastRect = null;           // posizione del popup della notifica (pixel fisici), se c'è
+let toastCallUntil = 0;
+const notifier = new NotifyWatch((e) => {
+  if (!settings.notify) return;
+  if (e.t === 'app') brain.event('notify', { text: e.text || '' });
+  else if (e.t === 'toast') {
+    brain.event('notify', { text: e.text || '' });
+    toastRect = e.rect;
+    if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
+  } else if (e.t === 'rect') toastRect = e.rect;
+  else if (e.t === 'gone') { toastRect = null; toastCallUntil = 0; }
+});
 const brain = new Brain(
   (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
   (emote) => send('emote', emote),
@@ -156,6 +167,10 @@ function world() {
       platforms.push(p);
     }
   }
+  if (toastRect && mode() === 'walk' && settings.windows && process.platform === 'win32') {   // il popup della notifica: una piattaforma
+    const a = screen.screenToDipPoint({ x: toastRect[0], y: toastRect[1] }), b = screen.screenToDipPoint({ x: toastRect[2], y: toastRect[3] });
+    if (a && b && finite(a.x, a.y, b.x, b.y) && b.x - a.x >= 150 && b.y - a.y >= 40) platforms.push({ id: 'toast', toast: true, l: a.x, r: b.x, top: a.y, bottom: b.y });
+  }
   for (const id of [...smooth.keys()]) if (!seen.has(id)) smooth.delete(id);
   return { platforms, bounds, spawn, ds };
 }
@@ -184,6 +199,7 @@ function tickInner() {
   const r = walker.tick(dt, {
     bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
+    goal: Date.now() < toastCallUntil ? 'toast' : null,
     bored: idleMs > 10000 && !listening, activities: settings.activities, cursor: { x: cur.x, y: cur.y },
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
@@ -201,6 +217,8 @@ function tickInner() {
   overSprite = !!over;
   if (!!over === !!ignoring) { win.setIgnoreMouseEvents(!over, { forward: true }); ignoring = !over; }
 
+  if (r.toastFall) brain.event('toastFall');
+  if (r.landed && r.onToast) brain.event('toastLand');
   if (r.actStart) brain.event('activity', { name: r.actStart });
   if (r.actEnd) brain.event('activityEnd', r.actEnd);
   if (r.jumped && r.activity === 'skate') brain.event('ollie');
