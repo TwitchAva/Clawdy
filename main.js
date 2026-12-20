@@ -57,6 +57,23 @@ const notifier = new NotifyWatch((e) => {
   else if (e.t === 'gone') { if (!watcher.toast) { toastRect = null; toastCallUntil = 0; } }
 });
 // rilevamento del popup direttamente dalle finestre di Windows (più affidabile di UI Automation)
+// Windows 11 non espone il popup come finestra leggibile, ma quando appare crea una finestrella invisibile di "ShellHost":
+// è il segnale. La posizione del popup è quella standard (in basso a destra sul monitor principale), con la sua animazione di entrata e uscita.
+let synthStart = 0, hadXaml = false;
+function synthToast() {
+  const has = /DesktopWindowXamlSource|NotificationHost/.test(watcher.diag || '');
+  const now = Date.now();
+  if (has && !hadXaml && now - synthStart > 6500) { synthStart = now; if (toastLogged < 8) logErr('toast-signal', { diag: (watcher.diag || '').slice(0, 200) }); }
+  hadXaml = has;
+  const t = (now - synthStart) / 1000;
+  if (!synthStart || t > 5.9) return null;
+  const wa = screen.getPrimaryDisplay().workArea, w = 364, h = 110;
+  const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+  const off = t < 0.35 ? (1 - ease(t / 0.35)) * (w + 12) : t > 5.1 ? ease((t - 5.1) / 0.4) * (w + 12) : 0;
+  const l = wa.x + wa.width - w - 12 + off, tp = wa.y + wa.height - h - 12;
+  const a = screen.dipToScreenPoint({ x: l, y: tp }), b = screen.dipToScreenPoint({ x: l + w, y: tp + h });
+  return a && b && finite(a.x, a.y, b.x, b.y) ? [Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y)] : null;
+}
 let lastDiag = '', diagLogged = 0;
 const NOISE = /^(Shell_|tooltips|TaskList|NotifyIcon|SysShadow|IME|MSCTF|Progman|WorkerW)/i;
 const popFirst = new Map();     // finestra -> quando l'abbiamo vista la prima volta
@@ -86,7 +103,7 @@ function popCandidate() {
 function pollToast() {
   if (!settings.notify) return;
   if (watcher.diag !== lastDiag) { lastDiag = watcher.diag; if (lastDiag && diagLogged++ < 40) logErr('shell-windows', { w: lastDiag.slice(0, 700) }); }
-  const wt = watcher.toast || popCandidate();
+  const wt = watcher.toast || popCandidate() || synthToast();
   if (wt) {
     if (!wasToast) {
       toastAppeared(wt);
