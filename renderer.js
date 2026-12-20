@@ -95,20 +95,33 @@ if (window.api) {
     if (p.landed) S.bv += Math.min(26, 8 + p.impact / 60);
     if (p.jumped) S.bv -= 14;
   });
-  // carezze: muovi il mouse avanti e indietro sopra Clawdy; trascina/clicca con il tasto sinistro
-  let lastX = null, acc = 0, lastMoveT = 0;
+  // Carezze: solo se tieni il cursore SU di lui e lo muovi avanti e indietro come con la mano.
+  // Un passaggio veloce o un attraversamento per sbaglio non conta: serve restarci sopra,
+  // fare almeno 3 inversioni di direzione ampie e non troppo rapide.
+  const BODY = { x0: 80, x1: 140, y0: 88, y1: 126 };           // dove si trova nella finestra (i piedi sono fissi a 110,134)
+  let P = null;
+  const petReset = () => { P = null; };
   c.addEventListener('mousedown', (e) => { if (e.button === 0 && mode === 'walk') window.api.press(); });
   c.addEventListener('mousemove', (e) => {
-    if (mode !== 'walk' || e.buttons) { lastX = null; return; }
-    const now = performance.now();
-    if (now - lastMoveT > 400) acc = 0;
-    lastMoveT = now;
-    if (lastX !== null) acc += Math.abs(e.clientX - lastX) + Math.abs(e.movementY || 0) * 0.5;
-    lastX = e.clientX;
+    if (mode !== 'walk' || e.buttons) { petReset(); return; }
+    const now = performance.now(), x = e.clientX, y = e.clientY;
+    const inside = x >= BODY.x0 && x <= BODY.x1 && y >= BODY.y0 && y <= BODY.y1;
+    if (!inside) { petReset(); return; }
     S.lastAct = now;
-    if (acc > 260 && now > S.petCool) { acc = 0; S.petCool = now + 2500; playEmote('love'); window.api.petted(); }
+    if (!P) { P = { enter: now, lastX: x, segX: x, dir: 0, t: now, revs: [] }; return; }
+    if (now - P.enter < 300) { P.lastX = x; P.segX = x; P.t = now; return; }      // appena entrato: ancora non è una carezza
+    const dx = x - P.lastX, dt = Math.max(1, now - P.t);
+    if (Math.abs(dx) / dt * 1000 > 1400) { P.revs = []; P.dir = 0; P.segX = x; }   // gesto troppo veloce: uno "swipe", non una carezza
+    else if (Math.abs(dx) >= 1) {
+      const d = Math.sign(dx);
+      if (P.dir !== 0 && d !== P.dir && Math.abs(P.lastX - P.segX) >= 14) P.revs.push(now);   // inversione dopo un tratto ampio
+      if (d !== P.dir) { P.dir = d; P.segX = P.lastX; }
+    }
+    P.lastX = x; P.t = now;
+    P.revs = P.revs.filter((t) => now - t < 2500);
+    if (P.revs.length >= 3 && now > S.petCool) { P.revs = []; S.petCool = now + 2500; playEmote('love'); window.api.petted(); }
   });
-  c.addEventListener('mouseleave', () => { lastX = null; acc = 0; });
+  c.addEventListener('mouseleave', petReset);
 }
 const q = new URLSearchParams(location.search);
 if (q.get('demo') || !window.api) {
