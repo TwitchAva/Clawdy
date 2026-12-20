@@ -3,6 +3,9 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 const IDLE_LINES = [
+  "I have a lot of feelings for a rectangle.", "Do you think pixels dream? I do.", "Plot twist: I'm a very good boy.", "Today's forecast: 100% chance of pixels.",
+  "I'd high-five you, but my arms are tiny.", "Sometimes I just stare at the cursor.", "If I had a tail, I'd be wagging it.", "Four legs! It's a lot of legs, honestly.",
+  "You and me against the to-do list.", "Are we productive or just busy?", "Whatever you're working on, it's cool.",
   "Just vibing.", "Is it snack time yet?", "I like it here.", "Don't mind me!", "La la la~", "What's next on the list?",
   "I wonder what's behind that window...", "Pixels are my favorite food.", "Did you drink water today?", "Posture check! Sit up straight.",
   "I could do this all day.", "You're doing great!", "Need a hand? I have two. Tiny ones.", "Hmm, hmm, hmm...",
@@ -48,6 +51,32 @@ const NOTIFS = [
   [/Update/i, 'Windows Update'], [/Reminder|Alarm|Timer/i, 'a reminder'],
 ];
 const NOTIF_GENERIC = ["Ding! A notification!", "Psst, you got a notification.", "Something just popped up!", "Uh, a notification! Fancy."];
+const ACT_START = {
+  skate: ["Skate time!", "Watch this, I'm gonna shred the taskbar!", "Wheeeee! Rolling!", "Tony Hawk, eat your heart out."],
+  read: ["Shh, I'm reading.", "Time for a good book.", "Chapter 3... ooh, plot twist!"],
+  fish: ["Gone fishing!", "The taskbar is surprisingly full of fish.", "Patience... patience..."],
+  juggle: ["Look, I can juggle!", "Three balls, zero problems.", "Don't distract me!"],
+  coffee: ["Coffee break!", "Sipping very important coffee.", "Mmm. Pixel roast."],
+  jacks: ["Workout time!", "Feel the burn!", "One, two, three, four!"],
+  moonwalk: ["Smooth.", "Watch my moves.", "Is this thing on? *moonwalks*"],
+  chase: ["Is that a cursor?! I'm gonna get it!", "Ooh, shiny! Gotta catch it!", "Come here, little cursor!"],
+};
+const ACT_END = { skate: ["Phew! That was fun.", "Nailed it. Mostly."], juggle: ["Ta-da! ...mostly.", "And I only dropped zero."], read: ["The End. Great book."], fish: ["Nothing today. Still a great day!", "Maybe next time, fish."], coffee: ["Ahh. Recharged."], jacks: ["Phew! Gains!", "Okay, that's enough exercise."], moonwalk: ["Thank you, thank you."], chase: [] };
+const CAUGHT = ["Gotcha! ...wait, where'd it go?", "Pounce! Missed. Next time!", "Almost had it!"];
+const OLLIE = ["Ollie!", "Kickflip!", "Woo!", "Boom!"];
+const BORED = ["I'm bored...", "Anyone there?", "*sigh* So quiet.", "Hello? Is this thing on?", "Nothing to do... what to do?"];
+const DIZZY = ["Okay okay, I'm dizzy!", "Stars! I see stars!", "Easy there, I'm fragile!"];
+const NIGHT = ["It's really late. Maybe sleep?", "Night owl mode: on.", "Don't forget to rest, okay?"];
+const WEEKDAY = { 1: ["Ugh, Monday. You've got this!"], 5: ["It's Friday! Almost there!"], 6: ["Weekend! What's the plan?"], 0: ["Lazy Sunday vibes."] };
+const SEASON = (d) => {
+  const m = d.getMonth() + 1, day = d.getDate();
+  if (m === 12 && day >= 24 && day <= 26) return "Merry Christmas! Pixel hugs for you.";
+  if (m === 12 && day === 31) return "Last day of the year! Big things ahead.";
+  if (m === 1 && day === 1) return "Happy New Year! Let's make it a good one.";
+  if (m === 10 && day === 31) return "Happy Halloween! Boo! ...did I scare you?";
+  if (m === 2 && day === 14) return "Happy Valentine's Day! You're my favorite human.";
+  return null;
+};
 const CHAT_RANGE = { chatty: [20, 50], normal: [45, 100], quiet: [120, 240] };
 
 class Brain {
@@ -55,7 +84,7 @@ class Brain {
     this.say = say; this.emote = emote; this.chat = 'normal';
     this.cool = {}; this.untilIdle = rnd(8, 20); this.nextEmote = rnd(10, 25);
     this.keys = []; this.clicks = []; this.typingSince = 0; this.lastKey = 0; this.lastApp = null; this.track = ''; this.playing = false;
-    this.t = 0; this.hour = new Date().getHours(); this.busy = 0;
+    this.t = 0; this.hour = new Date().getHours(); this.busy = 0; this.pokes = []; this.pets = 0; this.hoursTogether = 0;
   }
   setChat(c) { this.chat = c; this.untilIdle = rnd(8, 20); }
   quiet() { return this.chat === 'silent'; }
@@ -88,9 +117,26 @@ class Brain {
         this.clicks.push(now); this.clicks = this.clicks.filter((t) => now - t < 2);
         if (this.clicks.length >= 8 && this.ok('clicks', 60)) this.speak(pick(CLICKS), 'shake');
         break;
+      case 'activity': { const l = ACT_START[d.name]; if (l && this.ok('act', 25)) this.speak(pick(l), null, true); break; }
+      case 'activityEnd': {
+        if (d.reason === 'caught') { this.speak(pick(CAUGHT), 'laugh', true); break; }
+        const l = ACT_END[d.name]; if (l && l.length && Math.random() < 0.7) this.speak(pick(l), d.name === 'jacks' ? 'sigh' : 'nod');
+        break;
+      }
+      case 'ollie': if (Math.random() < 0.3 && this.ok('ollie', 8)) this.speak(pick(OLLIE), null, true); break;
+      case 'bored': if (this.ok('bored', 90)) this.speak(pick(BORED), pick(['sigh', 'lookaround', 'sit']), true); break;
       case 'wake': this.speak(pick(WAKE), null, true); break;
-      case 'petted': if (this.ok('pet', 6)) this.speak(pick(PET), 'love', true); break;
-      case 'poked': this.speak(pick(POKE), d.emote, true); break;
+      case 'petted':
+        this.pets++;
+        if (this.pets === 8) this.speak("You really like petting me, huh? I'm not complaining.", 'love', true);
+        else if (this.ok('pet', 6)) this.speak(pick(PET), 'love', true);
+        break;
+      case 'poked': {
+        this.pokes.push(this.t); this.pokes = this.pokes.filter((x) => this.t - x < 30);
+        if (this.pokes.length >= 7 && this.ok('dizzy', 40)) { this.pokes = []; this.speak(pick(DIZZY), 'dizzy', true); }
+        else this.speak(pick(POKE), d.emote, true);
+        break;
+      }
       case 'held': if (this.ok('held', 8)) this.speak(pick(HELD), null, true); break;
       case 'landed':
         if (d.impact > 1100 && this.ok('ouch', 5)) this.speak(pick(OUCH), 'shake', true);
@@ -146,6 +192,15 @@ class Brain {
         else this.speak(pick(IDLE_LINES), ctx.state === 'idle' ? pick(IDLE_EMOTES) : null);
       }
     }
+    // personalità: giorni, stagioni, notte, tempo passato insieme
+    this.sinceStart = (this.sinceStart || 0) + dt;
+    if (this.sinceStart > 3600 * (this.hoursTogether + 1)) { this.hoursTogether++; this.speak(`We've been hanging out for ${this.hoursTogether} hour${this.hoursTogether > 1 ? 's' : ''}! Best company.`, 'cheer'); }
+    if (!this.spoke && this.sinceStart > 40 && awake) {
+      this.spoke = true; const d = new Date(), sl = SEASON(d), wd = WEEKDAY[d.getDay()];
+      if (sl) this.speak(sl, 'cheer'); else if (wd && Math.random() < 0.6) this.speak(pick(wd), 'nod');
+    }
+    const hh = new Date().getHours();
+    if ((hh >= 23 || hh < 5) && awake && this.ok('night', 1500)) this.speak(pick(NIGHT), 'sigh');
     this.nextEmote -= dt;
     if (this.nextEmote <= 0) {
       this.nextEmote = rnd(14, 35);

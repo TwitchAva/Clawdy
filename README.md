@@ -10,6 +10,8 @@ Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) 
 - Si può trascinare e lanciare; un click lo fa saltare con un'animazione; passandoci sopra il mouse avanti e indietro lo accarezzi.
 - Balla con le cuffie quando c'è musica (Windows) e commenta il brano; le cuffie restano anche mentre scrivi o lo accarezzi.
 - Se lo lanci, rimbalza.
+- Quando si annoia (10 s senza che tu faccia niente) si inventa qualcosa: skate sulla barra delle applicazioni con ollie e kickflip, legge un libro, pesca, fa il giocoliere, beve un caffè, fa gli addominali, cammina all'indietro (moonwalk) o rincorre il cursore. Si può spegnere nelle impostazioni.
+- Ha un carattere: commenti diversi per giorno, notte, stagioni, ore passate insieme; se lo punzecchi troppo gli girano le stelline.
 - Commenta (in inglese, con fumetti) cosa fai: app in uso, scrittura veloce, notifiche, ore del giorno.
 - Dopo 20 s di inattività dorme e si sveglia di soprassalto.
 - Tasto destro o icona nella tray: **Settings…** e **Quit**.

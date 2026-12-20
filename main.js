@@ -13,7 +13,7 @@ catch (e) { console.error('uiohook-napi non disponibile, niente input globale:',
 
 const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
 const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
-const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true };
+const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true };
 
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
@@ -86,7 +86,7 @@ function createWindow() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 380, height: 520, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
+    width: 380, height: 570, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
@@ -160,6 +160,7 @@ function tickInner() {
   const r = walker.tick(dt, {
     bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
+    bored: idleMs > 10000 && !listening, activities: settings.activities, cursor: { x: cur.x, y: cur.y },
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
   if (!finite(r.x, r.y)) { logErr('posa non valida', { r, platforms: wd.platforms.length }); walker.started = false; return; }
@@ -176,6 +177,10 @@ function tickInner() {
   overSprite = !!over;
   if (!!over === !!ignoring) { win.setIgnoreMouseEvents(!over, { forward: true }); ignoring = !over; }
 
+  if (r.actStart) brain.event('activity', { name: r.actStart });
+  if (r.actEnd) brain.event('activityEnd', r.actEnd);
+  if (r.jumped && r.activity === 'skate') brain.event('ollie');
+  if (idleMs > 12000 && r.state === 'idle' && !listening) brain.event('bored');
   if (r.landed) brain.event('landed', { impact: r.impact, onWindow: r.onWindow });
   if (r.state === 'fall' && !wasFalling && r.vy > 700) brain.event('falling');
   wasFalling = r.state === 'fall';

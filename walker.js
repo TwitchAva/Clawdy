@@ -12,7 +12,7 @@ class Walker {
 
   place(x, y) { this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.started = true; }
 
-  hold(x, y) { this.follow = null; this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
+  hold(x, y) { this.activity = null; this.follow = null; this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
   release(vx, vy) { this.held = false; this.vx = clamp(vx, -3000, 3000); this.vy = clamp(vy, -2600, 2600); this.ground = null; }
   poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.follow = null; this.jumped = true; } }
 
@@ -32,7 +32,48 @@ class Walker {
     return true;
   }
 
+  // un passo a terra: gestisce bordi, finestre vicine e muri. Ritorna false se bloccato.
+  walkStep(dt, env, p, speed, canDrop, canJumpWall) {
+    const { bounds: b, platforms } = env;
+    const minX = b.x + HALF, maxX = b.x + b.w - HALF;
+    this.vx = this.dir * speed;
+    const nx = this.x + this.vx * dt;
+    let blocked = false;
+    if (nx < minX || nx > maxX) blocked = true;
+    else if (nx < p.l - 4 || nx > p.r + 4) {
+      const nb = platforms.find((q) => q.id !== p.id && nx >= q.l && nx <= q.r && (this.dir > 0 ? q.l <= p.r + 8 : q.r >= p.l - 8));
+      if (nb && Math.abs(nb.top - this.y) <= STEP) { this.ground = { id: nb.id, l: nb.l, r: nb.r, top: nb.top, floor: !!nb.floor }; this.y = nb.top; }
+      else if (nb && nb.top < this.y - STEP) { if (!(canJumpWall && Math.random() < 0.7 && this.planJump(nb))) blocked = true; }
+      else if (p.floor) { if (nb && canDrop !== false) { this.ground = null; this.vy = 0; } else blocked = true; }
+      else if (canDrop) { this.ground = null; this.vy = 0; }
+      else blocked = true;
+    }
+    if (this.ground && !blocked) {
+      for (const q of platforms) {
+        if (q.id === p.id || q.floor) continue;
+        const wall = q.top < this.y - STEP && q.bottom > this.y - BODY_H;
+        const entering = nx > q.l - HALF * 0.6 && nx < q.r + HALF * 0.6;
+        const inside = this.x > q.l - HALF * 0.6 && this.x < q.r + HALF * 0.6;
+        if (wall && entering && !inside) { if (!(canJumpWall && Math.random() < 0.7 && this.planJump(q))) blocked = true; break; }
+      }
+    }
+    if (blocked && this.ground) { this.dir = -this.dir; this.vx = 0; return false; }
+    if (this.ground) this.x = nx;
+    return true;
+  }
+
+  startActivity(env) {
+    const pool = ['skate', 'skate', 'read', 'fish', 'juggle', 'coffee', 'jacks', 'moonwalk'];
+    if (env.cursor) pool.push('chase', 'chase');
+    const name = pool[Math.floor(Math.random() * pool.length)];
+    const dur = { skate: [9, 15], chase: [6, 10], moonwalk: [4, 7], read: [8, 14], fish: [10, 16], juggle: [6, 9], coffee: [6, 9], jacks: [4, 7] }[name];
+    this.activity = name; this.actT = rnd(dur[0], dur[1]); this.actStart = name; this.ollieT = rnd(1, 2.5);
+    this.dir = name === 'chase' && env.cursor ? (Math.sign(env.cursor.x - this.x) || 1) : (Math.random() < 0.5 ? -1 : 1);
+  }
+  endAct(reason) { if (this.activity) this.actEnd = { name: this.activity, reason }; this.activity = null; this.timer = rnd(0.6, 1.6); this.action = 'idle'; }
+
   chooseAction(env) {
+    if (env.bored && env.activities && Math.random() < 0.55) { this.startActivity(env); return; }
     const r = Math.random();
     if (r < 0.58) {
       this.action = 'walk'; this.dir = Math.random() < 0.5 ? -1 : 1; this.timer = rnd(2, 6); this.dropOk = Math.random() < 0.5;
@@ -49,7 +90,8 @@ class Walker {
 
   out(extra) {
     return Object.assign({ x: this.x, y: this.y, dir: this.dir, state: this.state, vy: this.vy,
-      landed: this.landed, jumped: this.jumped, impact: this.impact, onWindow: !!(this.ground && !this.ground.floor) }, extra);
+      landed: this.landed, jumped: this.jumped, impact: this.impact, onWindow: !!(this.ground && !this.ground.floor),
+      activity: this.activity, moon: this.activity === 'moonwalk', actStart: this.actStart, actEnd: this.actEnd }, extra);
   }
 
   // env: { bounds:{x,y,w,h}, spawn:{x,y}, platforms, typing, asleep, dancing, petting }
@@ -57,7 +99,7 @@ class Walker {
     const { bounds: b, platforms } = env;
     const minX = b.x + HALF, maxX = b.x + b.w - HALF;
     if (!this.started || !Number.isFinite(this.x) || !Number.isFinite(this.y) || !Number.isFinite(this.vx) || !Number.isFinite(this.vy)) this.place(env.spawn.x, env.spawn.y);   // difesa: mai posizioni non valide
-    this.landed = false; this.jumped = false; this.impact = 0;
+    this.landed = false; this.jumped = false; this.impact = 0; this.actStart = null; this.actEnd = null;
     if (this.held) { this.state = 'held'; return this.out(); }
 
     // segue la piattaforma su cui sta: se la finestra sale lo porta con sé, se scende resta a mezz'aria e cade
@@ -75,40 +117,44 @@ class Walker {
     if (this.ground) {
       const p = platforms.find((q) => q.id === this.ground.id);
       this.vy = 0;
+      if (env.asleep || env.typing || env.petting || env.dancing) this.activity = null;
       if (env.asleep) { this.state = 'sleep'; this.vx = 0; }
       else if (env.typing) { this.state = 'bongo'; this.vx = 0; }
       else if (env.petting) { this.state = 'idle'; this.vx = 0; }
       else if (env.dancing) { this.state = 'dance'; this.vx = 0; }
       else {
-        this.timer -= dt;
-        if (this.timer <= 0) this.chooseAction(env);
-        if (this.ground && this.action === 'walk') {
-          this.vx = this.dir * WALK;
-          const nx = this.x + this.vx * dt;
-          let blocked = false;
-          if (nx < minX || nx > maxX) blocked = true;
-          else if (nx < p.l - 4 || nx > p.r + 4) {
-            // bordo della piattaforma: c'è una vicina?
-            const nb = platforms.find((q) => q.id !== p.id && nx >= q.l && nx <= q.r && (this.dir > 0 ? q.l <= p.r + 8 : q.r >= p.l - 8));
-            if (nb && Math.abs(nb.top - this.y) <= STEP) { this.ground = { id: nb.id, l: nb.l, r: nb.r, top: nb.top, floor: !!nb.floor }; this.y = nb.top; }
-            else if (nb && nb.top < this.y - STEP) { if (!(Math.random() < 0.7 && this.planJump(nb))) blocked = true; }
-            else if (p.floor) { if (nb) { this.ground = null; this.vy = 0; } else blocked = true; }
-            else if (this.dropOk) { this.ground = null; this.vy = 0; }
-            else blocked = true;
-          }
-          if (this.ground && !blocked) {
-            for (const q of platforms) {
-              if (q.id === p.id || q.floor) continue;
-              const wall = q.top < this.y - STEP && q.bottom > this.y - BODY_H;
-              const entering = nx > q.l - HALF * 0.6 && nx < q.r + HALF * 0.6;
-              const inside = this.x > q.l - HALF * 0.6 && this.x < q.r + HALF * 0.6;
-              if (wall && entering && !inside) { if (!(Math.random() < 0.7 && this.planJump(q))) blocked = true; break; }
+        // attività di noia (skate, lettura, pesca...)
+        if (this.activity) {
+          this.actT -= dt;
+          const a = this.activity;
+          if (this.actT <= 0) this.endAct('done');
+          else if (a === 'skate' || a === 'moonwalk') {
+            this.walkStep(dt, env, p, a === 'skate' ? 230 : 55, false, false);
+            if (this.ground) {
+              this.state = a === 'skate' ? 'skate' : 'walk';
+              if (a === 'skate') {
+                this.ollieT -= dt;
+                if (this.ollieT <= 0) { this.vy = -480; this.vx = this.dir * 230; this.ground = null; this.jumped = true; this.ollieT = rnd(1.6, 3.8); }
+              }
             }
-          }
-          if (blocked && this.ground) { this.dir = -this.dir; this.vx = 0; }
-          else if (this.ground) this.x = nx;
-        } else this.vx = 0;
-        if (this.ground) this.state = this.action === 'walk' && Math.abs(this.vx) > 1 ? 'walk' : 'idle';
+          } else if (a === 'chase') {
+            const cur = env.cursor;
+            if (!cur) this.endAct('stuck');
+            else if (Math.abs(cur.x - this.x) < 36) { this.poke(); this.endAct('caught'); }
+            else {
+              this.dir = Math.sign(cur.x - this.x) || 1;
+              if (!this.walkStep(dt, env, p, 150, false, true)) this.endAct('stuck');
+              else if (this.ground) this.state = 'walk';
+            }
+          } else { this.vx = 0; this.state = 'act'; }
+        }
+        if (!this.activity) {
+          this.timer -= dt;
+          if (this.timer <= 0) this.chooseAction(env);
+          if (!this.activity && this.ground && this.action === 'walk') this.walkStep(dt, env, p, WALK, this.dropOk, true);
+          else if (!this.activity) this.vx = 0;
+          if (!this.activity && this.ground) this.state = this.action === 'walk' && Math.abs(this.vx) > 1 ? 'walk' : 'idle';
+        }
       }
     }
 

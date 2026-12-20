@@ -22,6 +22,7 @@
 <fieldset><legend>Personality</legend>
   <label style="display:block">Talkativeness<select id="chat"><option value="chatty">Chatty</option><option value="normal">Normal</option><option value="quiet">Quiet</option><option value="silent">Silent (no speech bubbles)</option></select></label>
   <label><input type="checkbox" id="dance"> Dance when music is playing</label>
+  <label><input type="checkbox" id="activities"> Random activities when bored (skate, fishing, reading…)</label>
   <label><input type="checkbox" id="sleep"> Fall asleep after 20 s of inactivity</label>
   <label><input type="checkbox" id="notify"> Comment on notifications (app name only)</label>
 </fieldset>
@@ -30,7 +31,7 @@
 const $ = (s) => document.querySelector(s);
 api.getSettings().then(({ settings: s, version }) => {
   document.querySelector(`input[name=area][value=${s.area}]`).checked = true;
-  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify;
+  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify; $('#activities').checked = s.activities;
   $('#ver').textContent = 'Version ' + version;
 });
 document.querySelectorAll('input[name=area]').forEach((e) => e.onchange = () => api.setSetting('area', e.value));
@@ -40,5 +41,6 @@ $('#chat').onchange = (e) => api.setSetting('chat', e.target.value);
 $('#dance').onchange = (e) => api.setSetting('dance', e.target.checked);
 $('#sleep').onchange = (e) => api.setSetting('sleep', e.target.checked);
 $('#notify').onchange = (e) => api.setSetting('notify', e.target.checked);
+$('#activities').onchange = (e) => api.setSetting('activities', e.target.checked);
 $('#upd').onclick = () => api.checkUpdates(); $('#quit').onclick = () => api.quit();
 </script></body></html>

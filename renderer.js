@@ -21,16 +21,16 @@ const S = {
   blinkP: 0, blinkT: 0, nextBlink: 2,
   side: 0, keyTimes: [], flashKey: [], clickFx: 0, scrollFx: 0,
   lastAct: performance.now(), lastKey: -1e9, wasSleeping: false, t: 0,
-  dir: 1, state: 'idle', phase: 0, scene: 1, shift: 0,
+  dir: 1, state: 'idle', act: null, moon: false, boardRot: 0, phase: 0, scene: 1, shift: 0,
   emote: null, music: false, update: false, notes: [], bubble: null, pet: 0, petCool: 0,
 };
 
 // ---------- emozioni ----------
-const EMOTES = { wave: 1.7, spin: 0.7, flip: 0.85, stretch: 1.7, lookaround: 2.2, bounce3: 1.2, sneeze: 1.3, nod: 1.0, sit: 3.5, surprise: 1.3, love: 2.6, cheer: 1.6, shake: 0.7 };
+const EMOTES = { wave: 1.7, spin: 0.7, flip: 0.85, stretch: 1.7, lookaround: 2.2, bounce3: 1.2, sneeze: 1.3, nod: 1.0, sit: 3.5, surprise: 1.3, love: 2.6, cheer: 1.6, shake: 0.7, dizzy: 2.2, sigh: 1.6, laugh: 1.3 };
 function playEmote(name) { if (EMOTES[name]) S.emote = { name, t0: performance.now(), dur: EMOTES[name] * 1000 }; }
 
 function emoteMods(now) {
-  const m = { hop: 0, rot: 0, sxm: 1, sym: 1, flip: 1, lean: 0, aL: null, aR: null, eyes: 1, look: null, mark: null, hearts: false, squint: false, legs: 1 };
+  const m = { hop: 0, rot: 0, sxm: 1, sym: 1, flip: 1, lean: 0, aL: null, aR: null, eyes: 1, look: null, mark: null, hearts: false, squint: false, legs: 1, stars: false };
   const e = S.emote;
   if (e) {
     const p = (now - e.t0) / e.dur;
@@ -50,6 +50,9 @@ function emoteMods(now) {
         case 'surprise': { const k = Math.max(0, 1 - p * 3); m.hop = Math.sin(Math.min(1, p * 4) * Math.PI) * 3; m.sym = 1 + 0.12 * k; m.eyes = 1.35; m.mark = '!'; m.aL = -4 * (1 - p); m.aR = -4 * (1 - p); break; }
         case 'love': m.squint = true; m.hearts = true; m.hop = Math.abs(Math.sin(t * 6)) * 0.5; m.lean = Math.sin(t * 25) * 0.012; break;
         case 'cheer': m.aL = -5 + Math.sin(t * 16) * 1.5; m.aR = -5 - Math.sin(t * 16) * 1.5; m.hop = Math.abs(Math.sin(p * Math.PI * 4)) * 2; m.squint = true; break;
+        case 'dizzy': m.stars = true; m.lean = Math.sin(t * 7) * 0.06; m.sym = 1 - 0.03 * Math.abs(Math.sin(t * 7)); m.look = Math.sin(t * 9) * 1; break;
+        case 'sigh': { const k = Math.sin(p * Math.PI); m.sym = 1 - 0.09 * k; m.sxm = 1 + 0.04 * k; m.squint = true; m.aL = 2 * k; m.aR = 2 * k; break; }
+        case 'laugh': m.hop = Math.abs(Math.sin(t * 16)) * 0.9; m.lean = Math.sin(t * 28) * 0.035; m.squint = true; break;
         case 'shake': m.lean = Math.sin(t * 40) * 0.07; m.eyes = 1.2; break;
       }
     }
@@ -88,7 +91,7 @@ if (window.api) {
   window.api.onMusic((on) => { S.music = !!on; });
   window.api.onUpdate((on) => { S.update = !!on; });
   window.api.onPose((p) => {
-    S.dir = p.dir; S.state = p.state; S.shift = p.shift || 0;
+    S.dir = p.dir; S.state = p.state; S.shift = p.shift || 0; S.act = p.activity || null; S.moon = !!p.moon;
     if (p.landed) S.bv += Math.min(26, 8 + p.impact / 60);
     if (p.jumped) S.bv -= 14;
   });
@@ -117,6 +120,7 @@ if (q.get('demo') || !window.api) {
 if (q.get('mode')) setMode(q.get('mode'));
 if (q.get('state')) S.state = q.get('state');
 if (q.get('dir')) S.dir = +q.get('dir');
+if (q.get('act')) { S.act = q.get('act'); S.state = ['skate'].includes(S.act) ? 'skate' : S.act === 'moonwalk' ? 'walk' : 'act'; S.moon = S.act === 'moonwalk'; }
 if (q.get('music')) S.music = true;
 if (q.get('update')) S.update = true;
 if (q.get('say')) say(q.get('say'), 60000);
@@ -134,7 +138,7 @@ function base(flip) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (mode === 'walk') {
     ctx.translate(FEET.x, FEET.y);
-    ctx.scale(0.5 * (flip ? S.dir : 1), 0.5);
+    ctx.scale(0.5 * (flip ? S.dir * (S.moon ? -1 : 1) : 1), 0.5);
     ctx.translate(-20 * U, -23 * U);
   }
 }
@@ -146,6 +150,52 @@ function arm(a, sx, restX, hand, restDy, over) {
   ctx.strokeStyle = COL.body; ctx.lineWidth = 3 * U; ctx.lineCap = 'butt';
   ctx.beginPath(); ctx.moveTo(sx * U, 14.5 * U); ctx.lineTo(hx * U, hy * U); ctx.stroke();
   if (e > 0.6) r(hx - 1.5, hy - 1, 3, 2.5, COL.body);
+}
+
+// ---------- attività di noia ----------
+function actMods(a) {
+  const t = S.t, m = {};
+  switch (a) {
+    case 'skate': m.lean = -0.06; m.aL = -1.5 + Math.sin(t * 3) * 0.6; m.aR = -1.5 - Math.sin(t * 3) * 0.6; m.legs = 0.7; break;
+    case 'read': m.sym = 0.93; m.sxm = 1.03; m.legs = 0.6; m.aL = 3; m.aR = 3; m.look = (Math.floor(t * 2.5) % 4 - 1.5) * 0.45; break;
+    case 'fish': { m.sym = 0.95; m.legs = 0.7; m.aR = -3; m.aL = 2; const tug = (t % 9) > 7.4; if (tug) { m.mark = '!'; m.hop = Math.abs(Math.sin(t * 25)) * 0.4; } break; }
+    case 'juggle': m.aL = -4 + Math.sin(t * 6) * 1.5; m.aR = -4 - Math.sin(t * 6) * 1.5; m.look = Math.sin(t * 3) * 0.8; break;
+    case 'coffee': { const sip = Math.sin(t * 2) > 0.8; m.aR = sip ? -4.5 : -2; m.lean = sip ? 0.05 : 0; m.squint = sip; m.sym = 0.97; m.legs = 0.9; break; }
+    case 'jacks': { const k = Math.sin(t * 8); m.hop = Math.abs(k) * 1.4; m.aL = k > 0 ? -5 : 1; m.aR = k > 0 ? -5 : 1; break; }
+  }
+  return m;
+}
+
+function drawBoard(air) {
+  ctx.save();
+  if (air) { ctx.translate(20 * U, 22.2 * U); ctx.rotate(S.boardRot * S.dir); ctx.translate(-20 * U, -22.2 * U); }
+  r(13.6, 21.4, 12.8, 0.9, '#2f9e8f'); r(13, 21, 1, 0.8, '#2f9e8f'); r(25.9, 21, 1, 0.8, '#2f9e8f');   // tavola con le punte
+  r(15.2, 22.3, 1.8, 0.8, '#222'); r(23, 22.3, 1.8, 0.8, '#222');                                       // ruote
+  ctx.restore();
+}
+
+function drawProps(act, am) {
+  const t = S.t;
+  if (act === 'read') {
+    r(14.5, 16.4, 11, 5.6, '#2f5d8a'); r(15, 16.9, 5, 4.7, '#f4efe1'); r(20.5, 16.9, 5, 4.7, '#f4efe1'); r(19.9, 16.7, 0.7, 5.1, '#2f5d8a');
+    for (let i = 0; i < 3; i++) { r(15.7, 17.8 + i * 1.2, 3.6, 0.3, '#bdb6a0'); r(21.2, 17.8 + i * 1.2, 3.6, 0.3, '#bdb6a0'); }
+  } else if (act === 'coffee') {
+    const hy = 14.5 + (am.aR != null ? am.aR : -2);
+    r(29, hy - 3, 3.8, 3.4, '#f4efe1'); r(32.8, hy - 2.2, 1.1, 1.8, '#f4efe1'); r(29.4, hy - 3, 3, 0.7, '#5b3a29');
+    ctx.globalAlpha = 0.6;
+    for (let i = 0; i < 2; i++) { const p = ((t * 1.3 + i * 0.5) % 1); r(30 + i * 1.6 + Math.sin(t * 3 + i) * 0.5, hy - 3.8 - p * 2.5, 0.6, 0.9, '#9b9486'); }
+    ctx.globalAlpha = 1;
+  } else if (act === 'fish') {
+    const hx = 30.5, hy = 11.5, tx = 38.5, ty = 4;
+    ctx.strokeStyle = '#8a6a3b'; ctx.lineWidth = 0.7 * U; ctx.beginPath(); ctx.moveTo(hx * U, hy * U); ctx.lineTo(tx * U, ty * U); ctx.stroke();
+    const ph = t % 9, tug = ph > 7.4, by = 21 + (tug ? 1.1 * Math.sin(t * 30) : Math.sin(t * 2) * 0.3);
+    ctx.strokeStyle = '#8d8778'; ctx.lineWidth = 0.25 * U; ctx.beginPath(); ctx.moveTo(tx * U, ty * U); ctx.lineTo(tx * U, by * U); ctx.stroke();
+    r(tx - 0.6, by, 1.2, 1.2, '#e04b4b');
+    if (ph > 8.3) { const p = (ph - 8.3) / 0.7, fx = tx - p * 7, fy = 21 - Math.sin(p * Math.PI) * 10; r(fx, fy, 2.6, 1.3, '#5aa9e6'); r(fx + 2.6, fy - 0.3, 0.9, 1.9, '#5aa9e6'); r(fx + 0.4, fy + 0.3, 0.4, 0.4, '#141211'); }
+  } else if (act === 'juggle') {
+    const cols = ['#ff6b8a', '#ffd166', '#6bd0ff'];
+    for (let i = 0; i < 3; i++) { const a = t * 4.2 + i * 2.094; r(20 + Math.cos(a) * 6 - 0.9, 5.5 - Math.sin(a) * 3.2 - 0.9, 1.8, 1.8, cols[i]); }
+  }
 }
 
 function wrap(text, maxW) {
@@ -198,6 +248,8 @@ function draw(now) {
   S.keyTimes = S.keyTimes.filter((t) => now - t < 1000);
   const happy = S.keyTimes.length >= 6;
   const em = emoteMods(now);
+  const am = walk ? actMods(S.act) : {};
+  const skating = walk && S.act === 'skate';
 
   // balli: 4 mosse che ruotano ogni 6 secondi
   let dHop = 0, dLean = 0, dAL = null, dAR = null, dFlip = 1;
@@ -210,13 +262,13 @@ function draw(now) {
   }
 
   const breath = Math.sin(S.t * (sleeping ? 1.6 : 2.4)) * (sleeping ? 0.03 : 0.018);
-  const hop = (happy ? Math.abs(Math.sin(S.t * 9)) * 1.8 : 0) + (walking ? Math.abs(Math.sin(S.phase)) * 0.5 : 0) + em.hop + dHop;
+  const hop = (happy ? Math.abs(Math.sin(S.t * 9)) * 1.8 : 0) + (walking ? Math.abs(Math.sin(S.phase)) * 0.5 : 0) + em.hop + dHop + (am.hop || 0) + (skating ? 1.6 : 0);
   const sink = sleeping && !walk ? 1.2 : 0;
   let sy = 1 - S.by * 0.03 + breath, sx = 1 + S.by * 0.02 - breath * 0.5;
   if (airborne || held) { sy *= 1.12; sx *= 0.94; }
   if (sleeping && walk) sy *= 0.9;
-  sx *= em.sxm; sy *= em.sym;
-  const lean = S.lean + em.lean + dLean;
+  sx *= em.sxm * (am.sxm || 1); sy *= em.sym * (am.sym || 1);
+  const lean = S.lean + em.lean + dLean + (am.lean || 0);
   const flipX = em.flip * dFlip;
   const px = 20 * U, py = 22.5 * U;
   const bodyT = () => {
@@ -231,17 +283,20 @@ function draw(now) {
   ctx.clearRect(0, 0, c.width, c.height);
 
   // corpo, zampette, occhi, cuffie
-  base(true); ctx.save(); bodyT();
+  base(true);
+  if (skating) { drawBoard(airborne); }
+  ctx.save(); bodyT();
   [13, 17, 21, 25].forEach((x, i) => {
     const lift = held ? 0.5 + 0.5 * Math.sin(S.t * 10 + i) : airborne ? 1 : walking ? Math.max(0, Math.sin(S.phase + (i % 2) * Math.PI)) : 0;
-    r(x, 18.5, 2, (4.5 - lift * 1.8) * em.legs, COL.body);
+    r(x, 18.5, 2, (4.5 - lift * 1.8) * em.legs * (am.legs != null ? am.legs : 1), COL.body);
   });
   r(12, 9, 16, 10, COL.body);
-  const eh = sleeping ? 0.15 : (happy || em.squint) ? 0.55 : (1 - S.blinkP) * em.eyes;
+  const eh = sleeping ? 0.15 : (happy || em.squint || am.squint) ? 0.55 : (1 - S.blinkP) * em.eyes;
   const ey = 11 + S.ly * 1 + (3 - 3 * eh) / 2;
-  const look = (em.look != null ? em.look : S.lx * (walk ? S.dir : 1)) * 1.6;
+  const look = (em.look != null ? em.look : am.look != null ? am.look : S.lx * (walk ? S.dir : 1)) * 1.6;
   r(16 + look, ey, 2, 3 * eh, COL.eye);
   r(22 + look, ey, 2, 3 * eh, COL.eye);
+  if (walk && S.act) drawProps(S.act, am);
   if (S.music && !sleeping) { // cuffie: restano durante scrittura, carezze, ballo, tutto
     r(11, 7.5, 18, 1, COL.phones); r(11, 8, 1, 4, COL.phones); r(28, 8, 1, 4, COL.phones);
     r(9.5, 10, 2.5, 5, COL.cups); r(28, 10, 2.5, 5, COL.cups);
@@ -263,8 +318,8 @@ function draw(now) {
   // braccia
   base(true); ctx.save(); bodyT();
   const swing = held ? -3 + Math.sin(S.t * 10) * 1.2 : walking ? Math.sin(S.phase) * 1.2 : airborne ? -2.5 : 0;
-  arm(S.l, 12.5, 9.5, S.l.x, swing, em.aL != null ? em.aL : dAL);
-  arm(S.r, 27.5, 30.5, S.r.x, -swing, em.aR != null ? em.aR : dAR);
+  arm(S.l, 12.5, 9.5, S.l.x, swing, em.aL != null ? em.aL : am.aL != null ? am.aL : dAL);
+  arm(S.r, 27.5, 30.5, S.r.x, -swing, em.aR != null ? em.aR : am.aR != null ? am.aR : dAR);
   ctx.restore();
 
   // effetti (senza specchio)
@@ -273,7 +328,9 @@ function draw(now) {
     const bob = Math.round(Math.sin(S.t * 5) * 1);
     [[3, 0, 1], [2, 1, 3], [1, 2, 5], [0, 3, 7], [2, 4, 3], [2, 5, 3], [2, 6, 3]].forEach(([dx, dy, w]) => r(31 + dx, 6 + dy + bob, w, 1, COL.mark));
   }
-  if (em.mark === '!') { r(30, 1, 2, 5, COL.mark); r(30, 7, 2, 1.5, COL.mark); }
+  if (em.stars) for (let i = 0; i < 3; i++) { const a = S.t * 8 + i * 2.09; r(20 + Math.cos(a) * 7, 6.5 + Math.sin(a) * 1.6, 1.2, 1.2, COL.mark); }
+  if (skating && S.state === 'skate') { ctx.globalAlpha = 0.5; for (let i = 0; i < 3; i++) r(2 + ((S.t * 40 + i * 3) % 7), 17 + i * 1.8, 4, 0.4, '#b9b2a3'); ctx.globalAlpha = 1; }
+  if (em.mark === '!' || am.mark === '!') { r(30, 1, 2, 5, COL.mark); r(30, 7, 2, 1.5, COL.mark); }
   if (S.clickFx > 0 && S.scene > 0.5) {
     const s = 1 + (1 - S.clickFx) * 3;
     ctx.strokeStyle = COL.ring; ctx.lineWidth = 3; ctx.globalAlpha = S.clickFx;
@@ -315,7 +372,7 @@ function loop(now) {
     if (a.hold > 0) { a.hold -= dt; a.v = lerp(a.v, 1, Math.min(1, dt * 40)); }
     else a.v = Math.max(0, a.v - dt * 4.5);
   });
-  if (mode === 'walk' && S.state === 'walk') S.phase += dt * 9;
+  if (mode === 'walk' && S.state === 'walk') S.phase += dt * (S.act === 'chase' ? 14 : S.moon ? 6 : 9);
   const sceneTarget = mode === 'desk' || now - S.lastKey < 2500 ? 1 : 0;
   S.scene = lerp(S.scene, sceneTarget, Math.min(1, dt * 7));
   S.clickFx = Math.max(0, S.clickFx - dt * 3);
@@ -327,6 +384,7 @@ function loop(now) {
   if (S.nextBlink <= 0) { S.blinkT = 0.0001; S.nextBlink = 2 + Math.random() * 3.5; }
   if (S.blinkT > 0) { S.blinkT += dt; S.blinkP = Math.sin(Math.min(1, S.blinkT / 0.18) * Math.PI); if (S.blinkT > 0.18) { S.blinkT = 0; S.blinkP = 0; } }
   // note che salgono dalle cuffie
+  if (S.act === 'skate' && (S.state === 'jump' || S.state === 'fall')) S.boardRot += dt * 14; else S.boardRot = 0;
   if (S.music && S.state !== 'sleep' && S.state !== 'held' && Math.random() < dt * (S.state === 'dance' ? 3 : 1.2)) S.notes.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 3 : 29 + Math.random() * 3, y: 9, vx: (Math.random() - 0.5) * 3, life: 1, ch: Math.random() < 0.5 ? '♪' : '♫' });
   S.notes.forEach((n) => { n.y -= dt * 7; n.x += n.vx * dt; n.life -= dt * 0.55; });
   S.notes = S.notes.filter((n) => n.life > 0);
