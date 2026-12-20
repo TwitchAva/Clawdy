@@ -56,8 +56,10 @@ const notifier = new NotifyWatch((e) => {
   else if (e.t === 'gone') { if (!watcher.toast) { toastRect = null; toastCallUntil = 0; } }
 });
 // rilevamento del popup direttamente dalle finestre di Windows (più affidabile di UI Automation)
+let lastDiag = '', diagLogged = 0;
 function pollToast() {
   if (!settings.notify) return;
+  if (watcher.diag !== lastDiag) { lastDiag = watcher.diag; if (lastDiag && diagLogged++ < 40) logErr('shell-windows', { w: lastDiag.slice(0, 700) }); }
   const wt = watcher.toast;
   if (wt) {
     if (!wasToast) {
@@ -370,6 +372,7 @@ app.whenReady().then(() => {
   ipcMain.on('update:check', () => checkUpdates(true));
   ipcMain.handle('update:state', () => upd);
   ipcMain.on('app:quit', () => app.quit());
+  watcher.onErr = (t) => logErr('winwatch-stderr', { t });
   watcher.start(); media.start(); notifier.start(); startHook();
   brain.start();
   setInterval(tick, 16);
