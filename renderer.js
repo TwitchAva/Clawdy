@@ -22,7 +22,7 @@ const S = {
   side: 0, keyTimes: [], flashKey: [], clickFx: 0, scrollFx: 0,
   lastAct: performance.now(), lastKey: -1e9, wasSleeping: false, t: 0,
   dir: 1, state: 'idle', phase: 0, scene: 1, shift: 0,
-  emote: null, music: false, notes: [], bubble: null, pet: 0, petCool: 0,
+  emote: null, music: false, update: false, notes: [], bubble: null, pet: 0, petCool: 0,
 };
 
 // ---------- emozioni ----------
@@ -86,6 +86,7 @@ if (window.api) {
   window.api.onSay((s) => say(s.text, s.ms));
   window.api.onEmote(playEmote);
   window.api.onMusic((on) => { S.music = !!on; });
+  window.api.onUpdate((on) => { S.update = !!on; });
   window.api.onPose((p) => {
     S.dir = p.dir; S.state = p.state; S.shift = p.shift || 0;
     if (p.landed) S.bv += Math.min(26, 8 + p.impact / 60);
@@ -117,6 +118,7 @@ if (q.get('mode')) setMode(q.get('mode'));
 if (q.get('state')) S.state = q.get('state');
 if (q.get('dir')) S.dir = +q.get('dir');
 if (q.get('music')) S.music = true;
+if (q.get('update')) S.update = true;
 if (q.get('say')) say(q.get('say'), 60000);
 if (q.get('emote')) setTimeout(() => playEmote(q.get('emote')), 50);
 addEventListener('contextmenu', (e) => { e.preventDefault(); window.api && window.api.menu(); });
@@ -267,6 +269,10 @@ function draw(now) {
 
   // effetti (senza specchio)
   base(false);
+  if (S.update) { // freccia gialla che pulsa: c'è un aggiornamento
+    const bob = Math.round(Math.sin(S.t * 5) * 1);
+    [[3, 0, 1], [2, 1, 3], [1, 2, 5], [0, 3, 7], [2, 4, 3], [2, 5, 3], [2, 6, 3]].forEach(([dx, dy, w]) => r(31 + dx, 6 + dy + bob, w, 1, COL.mark));
+  }
   if (em.mark === '!') { r(30, 1, 2, 5, COL.mark); r(30, 7, 2, 1.5, COL.mark); }
   if (S.clickFx > 0 && S.scene > 0.5) {
     const s = 1 + (1 - S.clickFx) * 3;

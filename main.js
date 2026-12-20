@@ -60,7 +60,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile('index.html');
-  win.webContents.on('did-finish-load', () => { send('mode', modeNow); sendMusic(); });
+  win.webContents.on('did-finish-load', () => { send('mode', modeNow); sendMusic(); if (upd.available) send('update', true); });
   if (modeNow === 'walk') { win.setIgnoreMouseEvents(true, { forward: true }); ignoring = true; }
 }
 
@@ -118,6 +118,7 @@ function tick() {
   if (drag) {
     const p = { x: cur.x - drag.ox, y: cur.y - drag.oy, t: now };
     if (Math.hypot(cur.x - drag.sx, cur.y - drag.sy) > 6) drag.moved = true;
+    if (drag.moved && !drag.told) { drag.told = true; brain.event('held'); }
     if (drag.moved) { walker.hold(p.x, p.y); drag.samples.push(p); drag.samples = drag.samples.filter((s) => now - s.t < 120); }
   }
   const idleMs = now - lastActivity;
@@ -164,6 +165,7 @@ function startHook() {
   uIOhook.on('mouseup', () => {
     if (!drag) return;
     const d = drag; drag = null;
+    if (!d.moved && upd.available && !upd.downloading) { startUpdate(); return; } // click con aggiornamento pronto: lo installa
     if (!d.moved) { // click senza trascinare: salto e animazione
       walker.poke();
       const e = ['spin', 'flip', 'cheer', 'wave', 'bounce3', 'surprise'][Math.floor(Math.random() * 6)];
@@ -187,23 +189,40 @@ function startHook() {
   uIOhook.start();
 }
 
-// ---- aggiornamenti automatici (GitHub Releases) ----
-function checkUpdates(manual) {
-  if (!app.isPackaged) { if (manual) dialog.showMessageBox({ message: 'Updates only work in the installed version.' }); return; }
+// ---- aggiornamenti automatici (GitHub Releases): Clawdy lo annuncia, un click lo installa ----
+const upd = { available: false, version: '', downloading: false };
+let updater = null, lastManual = false;
+function announceUpdate() {
+  const hint = modeNow === 'walk' ? 'Click me to update!' : 'Open Settings to update!';
+  send('say', { text: `A new version is ready! ${hint}`, ms: 9000 });
+  send('emote', 'wave'); send('update', true);
+}
+function startUpdate() {
+  if (!updater || upd.downloading || !upd.available) return;
+  upd.downloading = true;
+  send('say', { text: 'Downloading my update… hold tight!', ms: 8000 }); send('emote', 'cheer');
+  updater.downloadUpdate().catch((e) => { upd.downloading = false; send('say', { text: "Hmm, the update didn't work. I'll try later.", ms: 5000 }); console.error('updater:', e); });
+}
+function setupUpdater() {
+  if (updater || !app.isPackaged) return !!updater;
   try {
-    const { autoUpdater } = require('electron-updater');
-    if (!checkUpdates.ready) {
-      checkUpdates.ready = true;
-      autoUpdater.on('update-downloaded', (info) => {
-        dialog.showMessageBox({ type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, message: `Clawdy ${info.version} is ready.`, detail: 'Restart to update.' })
-          .then((r) => { if (r.response === 0) autoUpdater.quitAndInstall(); });
-      });
-      autoUpdater.on('update-not-available', () => { if (checkUpdates.manual) dialog.showMessageBox({ message: "You're on the latest version." }); });
-      autoUpdater.on('error', (e) => { console.error('updater:', e); if (checkUpdates.manual) dialog.showMessageBox({ type: 'error', message: 'Update check failed.', detail: String((e && e.message) || e) }); });
-    }
-    checkUpdates.manual = !!manual;
-    autoUpdater.checkForUpdates();
-  } catch (e) { console.error('updater non disponibile:', e.message); }
+    updater = require('electron-updater').autoUpdater;
+    updater.autoDownload = false; updater.autoInstallOnAppQuit = true;
+    updater.on('update-available', (info) => { upd.available = true; upd.version = info.version; announceUpdate(); });
+    updater.on('update-not-available', () => { if (lastManual) send('say', { text: "I'm already on the latest version!", ms: 4000 }); });
+    updater.on('update-downloaded', () => {
+      send('say', { text: 'All done! Restarting… see you in a sec!', ms: 4000 }); send('emote', 'spin');
+      setTimeout(() => updater.quitAndInstall(), 2500);
+    });
+    updater.on('error', (e) => { console.error('updater:', e); if (lastManual) send('say', { text: "Couldn't check for updates right now.", ms: 4000 }); });
+    return true;
+  } catch (e) { console.error('updater non disponibile:', e.message); return false; }
+}
+function checkUpdates(manual) {
+  lastManual = !!manual;
+  if (!setupUpdater()) { if (manual) send('say', { text: 'Updates only work in the installed version.', ms: 4000 }); return; }
+  if (upd.available) { if (manual) startUpdate(); else if (!upd.downloading) announceUpdate(); return; }
+  updater.checkForUpdates().catch(() => {});
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -220,18 +239,19 @@ app.whenReady().then(() => {
   ipcMain.on('press', () => {
     const cur = screen.getCursorScreenPoint();
     drag = { sx: cur.x, sy: cur.y, ox: cur.x - walker.x, oy: cur.y - walker.y, moved: false, samples: [] };
-    brain.event('held');
   });
   ipcMain.on('petted', () => { petUntil = Date.now() + 1800; brain.event('petted'); });
   ipcMain.handle('settings:get', () => ({ settings, version: app.getVersion() }));
   ipcMain.handle('settings:set', (_e, k, v) => { setSetting(k, v); return settings; });
   ipcMain.on('update:check', () => checkUpdates(true));
+  ipcMain.handle('update:state', () => upd);
   ipcMain.on('app:quit', () => app.quit());
   watcher.start(); media.start(); notifier.start(); startHook();
   brain.start();
   setInterval(tick, 16);
   setTimeout(() => checkUpdates(false), 5000);
   setInterval(() => checkUpdates(false), 6 * 3600 * 1000);
+  setInterval(() => { if (upd.available && !upd.downloading) announceUpdate(); }, 10 * 60 * 1000);
 });
 app.on('will-quit', () => { try { uIOhook && uIOhook.stop(); } catch {} watcher.stop(); media.stop(); notifier.stop(); });
 app.on('window-all-closed', () => { /* resta vivo: il cambio modalità ricrea la finestra */ });
