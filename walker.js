@@ -46,24 +46,6 @@ class Walker {
     }
     return out;
   }
-  // salto lungo e giocoso: raggiunge qualsiasi piattaforma vicina (anche più bassa o alla stessa altezza), con un arco ampio
-  planLongJump(q) {
-    const lo = q.l + 28, hi = q.r - 28;
-    if (hi <= lo) return false;
-    const tx = clamp(this.x + rnd(-40, 40), lo, hi), dx = tx - this.x, dy = this.y - q.top;   // dy > 0: la meta è più in alto
-    if (Math.abs(dx) < 50 || Math.abs(dx) > 900 || dy > REACH) return false;
-    for (let k = 0; k < 6; k++) {
-      const v0 = rnd(Math.sqrt(2 * G * Math.max(0, dy + 30)), MAXV0);
-      const disc = v0 * v0 - 2 * G * dy;
-      if (disc < 0) continue;
-      const t = (v0 + Math.sqrt(disc)) / G, vx = dx / t;
-      if (Math.abs(vx) > 620) continue;
-      this.vx = vx; this.vy = -v0; this.ground = null; this.follow = null; this.jumped = true;
-      if (Math.abs(vx) > 5) this.dir = Math.sign(vx);
-      return true;
-    }
-    return false;
-  }
   // piccolo salto fino a tx (non resta mai a cavallo di due schermi)
   hopTo(tx) {
     const T = 2 * 420 / G;
@@ -123,13 +105,6 @@ class Walker {
   chooseAction(env) {
     if (env.bored && env.activities && Math.random() < 0.55) { this.startActivity(env); return; }
     const r = Math.random();
-    if (env.playful && r >= 0.42 && env.platforms.length > 1) {        // voglia di giocare: salta in giro fra le finestre
-      const here = this.ground && this.ground.id;
-      const cands = env.platforms.filter((q) => q.id !== here && q.id !== 'toast' && Math.abs(((q.l + q.r) / 2) - this.x) < 1100);
-      for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
-      cands.sort((a, b) => (a.floor ? 1 : 0) - (b.floor ? 1 : 0) + (Math.random() - 0.5) * 0.6);   // preferisce le finestre al pavimento
-      for (const q of cands.slice(0, 6)) if (this.planLongJump(q)) { this.action = 'idle'; this.timer = rnd(0.6, 1.4); return; }
-    }
     if (r < 0.58) {
       this.action = 'walk'; this.dir = Math.random() < 0.5 ? -1 : 1; this.timer = rnd(2, 6); this.dropOk = Math.random() < 0.5;
     } else if (r < 0.78) {
@@ -186,10 +161,9 @@ class Walker {
       const floors = platforms.filter((q) => q.floor);
       const cf = env.cursor ? floors.find((q) => env.cursor.x >= q.l && env.cursor.x < q.r) : null;
       const mf = floors.find((q) => this.x >= q.l && this.x < q.r);
-      this.keep = cf && env.follow !== false ? cf.id : null;
-      const curious = !!(env.follow !== false && cf && mf && cf.id !== mf.id && !env.asleep && !env.petting && floors.length > 1);
+      this.keep = cf ? cf.id : null;
+      const curious = !!(cf && mf && cf.id !== mf.id && !env.asleep && !env.petting && floors.length > 1);
       if (curious) { this.curiousT = (this.curiousT || 0) + dt; } else this.curiousT = 0;
-      const goalOn = !!(env.goal && !env.asleep && !env.petting);        // la notifica ha la precedenza su ballo e scrittura
       if (env.asleep || env.typing || env.petting || env.dancing) this.activity = null;
       if (curious) this.activity = null;
       if (curious && this.curiousT > 7 && cf) {          // nessuna strada a piedi (monitor sfalsati): ricompare dall'alto sul monitor giusto
@@ -200,9 +174,9 @@ class Walker {
         if (this.ground) this.state = 'walk';
       }
       else if (env.asleep) { this.state = 'sleep'; this.vx = 0; }
-      else if (env.typing && !goalOn) { this.state = 'bongo'; this.vx = 0; }
+      else if (env.typing) { this.state = 'bongo'; this.vx = 0; }
       else if (env.petting) { this.state = 'idle'; this.vx = 0; }
-      else if (env.dancing && !goalOn) { this.state = 'dance'; this.vx = 0; }
+      else if (env.dancing) { this.state = 'dance'; this.vx = 0; }
       else {
         const goalQ = env.goal ? platforms.find((q) => q.id === env.goal) : null;
         if (this.ground.id === 'toast') { this.activity = null; this.vx = 0; this.state = 'idle'; }   // resta in piedi sulla notifica finché c'è
@@ -260,13 +234,6 @@ class Walker {
       if (this.x > maxX) { this.x = maxX; this.vx = Math.abs(this.vx) > 80 ? -Math.abs(this.vx) * 0.5 : 0; }
       if (Math.abs(this.vx) > 5) this.dir = Math.sign(this.vx);
       if (this.y - BODY_H < b.y) { this.y = b.y + BODY_H; this.vy = Math.abs(this.vy) * 0.5; }   // soffitto: rimbalza
-      if (this.y > b.y + b.h + 300 || !(this.y < 1e6)) {   // caduto fuori da ogni schermo (tra due monitor, sotto tutto): ricompare dall'alto sul pavimento più vicino
-        const fl = platforms.filter((q) => q.floor);
-        let f = null;
-        for (const q of fl) { const d = this.x < q.l ? q.l - this.x : this.x > q.r ? this.x - q.r : 0; if (!f || d < f.d) f = { q, d }; }
-        this.x = f ? clamp(this.x, f.q.l + HALF + 10, f.q.r - HALF - 10) : clamp(this.x, minX, maxX);
-        this.y = b.y + BODY_H + 5; this.vy = 0; this.vx = 0; this.follow = null; this.ground = null;
-      }
       if (this.vy > 0) {
         let best = null;
         for (const q of platforms) if (this.x >= q.l + 4 && this.x <= q.r - 4 && py <= q.top + 0.5 && this.y >= q.top) { if (!best || q.top < best.top) best = q; }

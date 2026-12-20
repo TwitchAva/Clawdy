@@ -22,6 +22,15 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           gh release delete "v$V" --cleanup-tag --yes || true
+      - name: Elimina le release da ritirare se il commit contiene [prune-releases]
+        if: contains(github.event.head_commit.message, '[prune-releases]')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for v in 1.3.8 1.3.9 1.4.0 1.4.1 1.4.2 1.4.3 1.4.4 1.4.5 1.4.6 1.4.7 1.4.8; do
+            gh release delete "v$v" --cleanup-tag --yes || true
+          done
       - name: Controlla se la versione è già pubblicata
         id: v
         shell: bash

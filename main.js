@@ -13,8 +13,7 @@ catch (e) { console.error('uiohook-napi non disponibile, niente input globale:',
 
 const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
 const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
-const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true, autostart: true,
-  playful: true, toastJump: true, toastKnock: true, startKnock: true, follow: true, letters: true };
+const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true, autostart: true };
 
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
@@ -25,9 +24,7 @@ let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now(), petUntil =
 let music = { playing: false, title: '', artist: '' }, musicSince = 0, overSprite = false, lastFg = '', lastState = 'fall';
 const walker = new Walker();
 const watcher = new WinWatch();
-let lastMediaAt = 0;
 const media = new MediaWatch((m) => {
-  lastMediaAt = Date.now();
   if (m.playing && !music.playing) musicSince = Date.now();
   music = m; brain.event('music', m); sendMusic();
   logErr('media', { app: m.app, type: m.type, kind: m.kind, hasAlbum: m.hasAlbum, playing: m.playing });   // per capire i casi dubbi (senza titoli né artisti)
@@ -41,95 +38,19 @@ function bodyHits(rect, pose) {
   if (!rect || !pose) return false;
   const a = sdip(rect[0], rect[1]), b = sdip(rect[2], rect[3]);
   if (!a || !b || !finite(a.x, a.y, b.x, b.y)) return false;
-  return pose.x + 45 > a.x && pose.x - 45 < b.x && pose.y > a.y - 10 && pose.y - 45 < b.y + 10;
+  return pose.x + 30 > a.x && pose.x - 30 < b.x && pose.y > a.y && pose.y - 45 < b.y;
 }
 let lastPose = null;
-let lastNotifyEvt = 0, wasToast = false, toastLogged = 0;
-function toastAppeared(rect) {
-  if (rect && Date.now() - toastAt < 2500 && toastRect) { toastRect = rect; return; }   // già visto (da un'altra fonte)
-  toastRect = rect; toastAt = Date.now(); toastHit = false;
-  if (settings.toastJump && Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
-}
 const notifier = new NotifyWatch((e) => {
   if (!settings.notify) return;
-  lastNotifyEvt = Date.now();
   if (e.t === 'app') brain.event('notify', { text: e.text || '' });
-  else if (e.t === 'toast') { brain.event('notify', { text: e.text || '' }); toastAppeared(e.rect); }
-  else if (e.t === 'rect') { if (!watcher.toast) toastRect = e.rect; }
-  else if (e.t === 'gone') { if (!watcher.toast) { toastRect = null; toastCallUntil = 0; } }
+  else if (e.t === 'toast') {
+    brain.event('notify', { text: e.text || '' });
+    toastRect = e.rect; toastAt = Date.now(); toastHit = false;
+    if (Math.random() < 0.7) toastCallUntil = Date.now() + 5500;   // non sempre: a volte lo ignora
+  } else if (e.t === 'rect') toastRect = e.rect;
+  else if (e.t === 'gone') { toastRect = null; toastCallUntil = 0; }
 });
-// rilevamento del popup direttamente dalle finestre di Windows (più affidabile di UI Automation)
-// Windows 11 non espone il popup come finestra leggibile, ma quando appare crea una finestrella invisibile di "ShellHost":
-// è il segnale. La posizione del popup è quella standard (in basso a destra sul monitor principale), con la sua animazione di entrata e uscita.
-let synthStart = 0, hadXaml = false;
-function synthToast() {
-  const has = /DesktopWindowXamlSource|NotificationHost/.test(watcher.diag || '');
-  const now = Date.now();
-  if (has && !hadXaml && now - synthStart > 6500 && now - lastMediaAt > 2500) {   // la finestrella compare anche a ogni cambio di brano: quello non è una notifica
-    synthStart = now; if (toastLogged < 8) logErr('toast-signal', { diag: (watcher.diag || '').slice(0, 200) }); }
-  hadXaml = has;
-  const t = (now - synthStart) / 1000;
-  if (!synthStart || t > 5.9) return null;
-  const wa = screen.getPrimaryDisplay().workArea, w = 364, h = 110;
-  const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
-  const off = t < 0.35 ? (1 - ease(t / 0.35)) * (w + 12) : t > 5.1 ? ease((t - 5.1) / 0.4) * (w + 12) : 0;
-  const l = wa.x + wa.width - w - 12 + off, tp = wa.y + wa.height - h - 12;
-  const a = screen.dipToScreenPoint({ x: l, y: tp }), b = screen.dipToScreenPoint({ x: l + w, y: tp + h });
-  return a && b && finite(a.x, a.y, b.x, b.y) ? [Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y)] : null;
-}
-let lastDiag = '', diagLogged = 0;
-const NOISE = /^(Shell_|tooltips|TaskList|NotifyIcon|SysShadow|IME|MSCTF|Progman|WorkerW)/i;
-const popFirst = new Map();     // finestra -> quando l'abbiamo vista la prima volta
-const bootAt = Date.now();
-let popLogged = 0, popSeen = new Set();
-// popup di notifica di qualsiasi app: una finestra piccola che compare (dopo l'avvio) nell'angolo in basso a destra di uno schermo e dura poco
-const newWinSeen = new Set(); let newWinLogged = 0, prevIds = new Set();
-function logNewWindows() {
-  const now = Date.now(), ids = new Set((watcher.pops || []).map((p) => p.id));
-  if (now - bootAt >= 5000) {
-    for (const p of watcher.pops || []) {
-      if (prevIds.has(p.id)) continue;
-      const k = p.cls + '|' + p.proc;
-      if (!newWinSeen.has(k) && newWinLogged++ < 60) { newWinSeen.add(k); logErr('new-window', { cls: p.cls, proc: p.proc, ex: p.ex, rect: [p.l, p.t, p.r, p.b] }); }
-    }
-  }
-  prevIds = ids;
-}
-function popCandidate() {
-  logNewWindows();
-  const pops = watcher.pops || [], now = Date.now(), alive = new Set();
-  let found = null;
-  for (const d of screen.getAllDisplays()) {
-    const br = screen.dipToScreenPoint({ x: d.workArea.x + d.workArea.width, y: d.workArea.y + d.workArea.height });
-    if (!br || !finite(br.x, br.y)) continue;
-    for (const p of pops) {
-      if (!finite(p.l, p.t, p.r, p.b) || NOISE.test(p.cls)) continue;
-      if (!(p.r >= br.x - 90 && p.r <= br.x + 700 && p.b <= br.y + 60 && p.b >= br.y - 320 && p.l >= br.x - 1100)) continue;
-      alive.add(p.id);
-      if (!popFirst.has(p.id)) popFirst.set(p.id, now);
-      const age = now - popFirst.get(p.id);
-      if (now - bootAt < 4000 || age > 20000) continue;           // c'era già prima di noi, o ci sta da troppo: non è un popup
-      if (!popSeen.has(p.cls + '|' + p.proc) && popLogged++ < 12) { popSeen.add(p.cls + '|' + p.proc); logErr('popup-candidate', { cls: p.cls, proc: p.proc, ex: p.ex, rect: [p.l, p.t, p.r, p.b] }); }
-      if (!found) found = [p.l, p.t, p.r, p.b];
-    }
-  }
-  for (const id of [...popFirst.keys()]) if (!alive.has(id)) popFirst.delete(id);
-  return found;
-}
-function pollToast() {
-  if (!settings.notify) return;
-  if (watcher.diag !== lastDiag) { lastDiag = watcher.diag; if (lastDiag && diagLogged++ < 40) logErr('shell-windows', { w: lastDiag.slice(0, 700) }); }
-  const wt = watcher.toast || popCandidate() || synthToast();
-  if (wt) {
-    if (!wasToast) {
-      toastAppeared(wt);
-      if (toastLogged++ < 5) logErr('toast-detected', { rect: wt, info: watcher.toastInfo });   // solo classe/processo/titolo della finestra di sistema, mai il testo
-      const t0 = Date.now();
-      setTimeout(() => { if (lastNotifyEvt < t0 - 100) brain.event('notify', { text: '' }); }, 1500);   // nessun nome app dall'elenco di Windows: commento generico
-    } else toastRect = wt;
-  } else if (wasToast) { toastRect = null; toastCallUntil = 0; }
-  wasToast = !!wt;
-}
 const brain = new Brain(
   (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
   (emote) => send('emote', emote),
@@ -140,7 +61,7 @@ const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch
 const sendMusic = () => send('music', music.playing && settings.dance);
 
 // ---- log degli errori (per capire i problemi senza finestre di errore) ----
-function logErr(what, extra) {   // (v. anche l'avvio: riga 'start' con la versione)
+function logErr(what, extra) {
   try {
     fs.appendFileSync(path.join(app.getPath('userData'), 'clawdy-errors.log'), `${new Date().toISOString()} ${what} ${extra ? JSON.stringify(extra) : ''}\n`);
   } catch {}
@@ -165,7 +86,6 @@ function setSetting(k, v) {
   const before = mode();
   settings[k] = v; saveSettings();
   brain.setChat(settings.chat);
-  if (k === 'letters') send('flags', { letters: !!settings.letters });
   if (k === 'tray') applyTray();
   if (k === 'autostart') applyAutostart();
   if (mode() !== before) createWindow();
@@ -204,14 +124,14 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile('index.html');
-  win.webContents.on('did-finish-load', () => { send('mode', modeNow); send('flags', { letters: !!settings.letters }); sendMusic(); if (upd.available) send('update', true); });
+  win.webContents.on('did-finish-load', () => { send('mode', modeNow); sendMusic(); if (upd.available) send('update', true); });
   if (modeNow === 'walk') { win.setIgnoreMouseEvents(true, { forward: true }); ignoring = true; }
 }
 
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 380, height: 880, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
+    width: 380, height: 630, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
@@ -257,7 +177,7 @@ function world() {
       platforms.push(p);
     }
   }
-  if (toastRect && settings.toastJump && mode() === 'walk' && settings.windows && process.platform === 'win32') {   // il popup della notifica: una piattaforma
+  if (toastRect && mode() === 'walk' && settings.windows && process.platform === 'win32') {   // il popup della notifica: una piattaforma
     const a = screen.screenToDipPoint({ x: toastRect[0], y: toastRect[1] }), b = screen.screenToDipPoint({ x: toastRect[2], y: toastRect[3] });
     if (a && b && finite(a.x, a.y, b.x, b.y) && b.x - a.x >= 150 && b.y - a.y >= 40) platforms.push({ id: 'toast', toast: true, l: a.x, r: b.x, top: a.y, bottom: b.y });
   }
@@ -275,7 +195,6 @@ function tickInner() {
   brain.t += 0; // il tempo del cervello avanza nel suo tick
   if (modeNow !== 'walk') { brain.tick(dt, { state: 'bongo', dancing: false }); return; }
 
-  pollToast();
   const wd = world();
   const cur = screen.getCursorScreenPoint();
   if (drag) {
@@ -290,14 +209,12 @@ function tickInner() {
   const r = walker.tick(dt, {
     bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
-    goal: Date.now() < toastCallUntil ? 'toast' : null, playful: settings.playful && settings.windows, follow: settings.follow,
+    goal: Date.now() < toastCallUntil ? 'toast' : null,
     bored: idleMs > 10000 && !listening, activities: settings.activities, cursor: { x: cur.x, y: cur.y },
     asleep: settings.sleep && !listening && idleMs > 20000,
   });
   if (!finite(r.x, r.y)) { logErr('posa non valida', { r, platforms: wd.platforms.length }); walker.started = false; return; }
-  if (Math.abs(r.x) > 1e5 || Math.abs(r.y) > 1e5) { logErr('posa fuori schermo', { x: r.x, y: r.y }); walker.started = false; return; }
-  const px = (Math.round(r.x - FEET.x) | 0), py = (Math.round(r.y - FEET.y) | 0);   // | 0: intero vero (Math.round può dare -0, che Electron rifiuta)
-  try { win.setPosition(px, py); } catch (e) { logErr('setPosition', { px, py, rx: String(r.x), ry: String(r.y), msg: e.message, v: app.getVersion() }); }
+  win.setPosition(Math.round(r.x - FEET.x), Math.round(r.y - FEET.y));
 
   // bolla: la tiene dentro lo schermo
   const d = screen.getDisplayNearestPoint({ x: r.x, y: r.y }).bounds;
@@ -312,17 +229,12 @@ function tickInner() {
 
   lastPose = r;
   // la notifica entra da destra: se Clawdy è sul suo cammino lo colpisce e lo spinge via a sinistra
-  if (toastRect && now - toastAt < 6500 && now - (global.__lastTrace || 0) > 700) {   // traccia per capire cosa succede durante una notifica (solo numeri)
-    global.__lastTrace = now;
-    const pl = wd.platforms.find((q) => q.id === 'toast');
-    logErr('toast-trace', { t: now - toastAt, me: [Math.round(r.x), Math.round(r.y)], st: r.state, onToast: !!r.onToast, goal: now < toastCallUntil, plat: pl ? [Math.round(pl.l), Math.round(pl.top), Math.round(pl.r), Math.round(pl.bottom)] : null, hit: toastHit });
-  }
-  if (settings.toastKnock && toastRect && !toastHit && now - toastAt < 2000 && !drag && bodyHits(toastRect, r)) {
+  if (toastRect && !toastHit && now - toastAt < 1200 && !drag && bodyHits(toastRect, r)) {
     toastHit = true; toastCallUntil = 0; walker.knock(-1, 600); brain.event('knocked', { by: 'toast' });
   }
   // il menu Start (o ricerca) si apre e lo spara via, lontano dal centro del menu
   const fl = watcher.flyout;
-  if (settings.startKnock && fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
+  if (fl && !lastFlyout && fl[2] - fl[0] >= 300 && fl[3] - fl[1] >= 300 && !drag && bodyHits(fl, r)) {
     const a = sdip(fl[0], fl[1]), b = sdip(fl[2], fl[3]);
     walker.knock(r.x < (a.x + b.x) / 2 ? -1 : 1, 1350, 250 + Math.random() * 300);   // il menu sale dal basso: soprattutto in alto, un po' di lato
     brain.event('knocked', { by: 'start' });
@@ -423,7 +335,6 @@ function checkUpdates(manual) {
 if (!app.requestSingleInstanceLock()) app.quit();
 
 app.whenReady().then(() => {
-  logErr("start", { v: app.getVersion() });
   loadSettings();
   brain.setChat(settings.chat);
   createWindow();
@@ -440,7 +351,6 @@ app.whenReady().then(() => {
   ipcMain.on('update:check', () => checkUpdates(true));
   ipcMain.handle('update:state', () => upd);
   ipcMain.on('app:quit', () => app.quit());
-  watcher.onErr = (t) => logErr('winwatch-stderr', { t });
   watcher.start(); media.start(); notifier.start(); startHook();
   brain.start();
   setInterval(tick, 16);

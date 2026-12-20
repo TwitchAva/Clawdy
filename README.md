@@ -25,16 +25,11 @@ and takes the occasional nap.
 
 Clawdy is a pixel-art companion with a soft, squishy personality. It sits on top of your windows, watches your keyboard and mouse across the **whole system**, and always has something to do: type along with you, curl up when you leave, or skate along the taskbar when it gets bored.
 
-<div align="center">
-<img src="docs/media/scene-notification-fall.gif" alt="Clawdy jumps onto a notification and falls when it slides away" width="780">
-<br><sub>A notification pops up — Clawdy hops on, announces it, and tumbles off when it slides away.</sub>
-</div>
-
 ## Not just for Claude
 
 Most Claude-themed buddies only come alive when you're running an AI coding agent: they react to Claude's tool calls and have nothing to do the rest of the time.
 
-**Clawdy is different.** It's a regular desktop companion that reacts to *your computer* — your keyboard, your mouse, the apps you open, the music you play, the notifications you get. You don't need Claude (or any AI tool) installed, signed in, or even running. If you're writing an essay, watching a show, gaming or just browsing, Clawdy is right there with you.
+**Clawdy is different.** It's a regular desktop companion that reacts to *your computer* — your keyboard, your mouse, the apps you open, the music you play. You don't need Claude (or any AI tool) installed, signed in, or even running. If you're writing an essay, watching a show, gaming or just browsing, Clawdy is right there with you.
 
 | | Typical Claude buddies | **Clawdy** |
 |---|---|---|
@@ -42,7 +37,7 @@ Most Claude-themed buddies only come alive when you're running an AI coding agen
 | Reacts to | Claude's activity | **Everything you do on your PC** |
 | Keyboard & mouse, system-wide | Rarely | **Yes** |
 | Knows which app you're using | No | **Yes** |
-| Music, notifications, windows | No | **Yes** |
+| Music, windows | No | **Yes** |
 
 ## Highlights
 
@@ -95,7 +90,6 @@ Clawdy talks in little speech bubbles, and tries hard never to say the same thin
 
 - **Notices what you're doing** — which app you're in, how fast you're typing, the time of day, the season, how long you've been together.
 - **Comments on your music** — the track and the artist.
-- **Reacts to notifications** — it names the app that pinged you (and only the app; message text is never read, stored or sent anywhere). Sometimes it rushes over to jump on the notification card, sometimes it just looks over.
 - **Has moods** — poke it too much and it gets dizzy; leave it alone and it gets bored; it even reminds you to drink water now and then.
 - **Chattiness is yours to control** — chatty, normal, quiet or completely silent.
 
@@ -103,18 +97,10 @@ Clawdy talks in little speech bubbles, and tries hard never to say the same thin
 
 Clawdy lives in the same space as your windows — so it can get in their way.
 
-<table>
-<tr>
-<td width="50%" align="center">
-<img src="docs/media/scene-notification-hit.gif" alt="A notification knocks Clawdy away" width="100%"><br>
-<b>Notification from the right?</b><br>Ouch. If it's standing where the popup slides in, it gets bowled over.
-</td>
-<td width="50%" align="center">
-<img src="docs/media/scene-start-menu-launch.gif" alt="The Start menu knocks Clawdy away" width="100%"><br>
-<b>Opening the Start menu?</b><br>Clawdy standing nearby gets launched straight up into the air.
-</td>
-</tr>
-</table>
+<div align="center">
+<img src="docs/media/scene-start-menu-launch.gif" alt="The Start menu knocks Clawdy away" width="560"><br>
+<b>Opening the Start menu?</b> Clawdy standing nearby gets launched straight up into the air.
+</div>
 
 ## Always up to something
 
@@ -146,12 +132,9 @@ Right-click Clawdy or use the tray icon to open **Settings** — every change ap
 </div>
 
 - Walk around freely **or** stay at a fixed desk
-- Jump onto windows, use all monitors, play around with longer jumps between windows
-- Follow your cursor to the monitor you're using
+- Jump onto windows, use all monitors
 - Chattiness level
 - Dance to music · random activities · sleep when idle
-- Reactions you can switch off one by one: hopping onto notification popups, getting knocked away by a popup, getting launched by the Start menu, little letters while you type
-- Comment on notifications
 - Launch automatically when your PC starts
 - System-tray icon
 
@@ -170,7 +153,7 @@ When a new version is out, Clawdy tells you with a bubble and a little yellow ar
 
 That's it. Windows 10 and 11 are supported.
 
-> **Privacy** — Clawdy runs entirely on your PC. It watches global key presses and mouse clicks only to animate itself and never records what you type. The only data it ever looks at is the name of the app in front and the app that sent a notification. Nothing is sent anywhere, apart from the update check against this repository.
+> **Privacy** — Clawdy runs entirely on your PC. It watches global key presses and mouse clicks only to animate itself and never records what you type. The only data it ever looks at is the name of the app in front. Nothing is sent anywhere, apart from the update check against this repository.
 
 <div align="center">
 <br>

@@ -18,14 +18,6 @@
   <label><input type="radio" name="area" value="desk"> Fixed desk (bongo cat mode)</label>
   <label><input type="checkbox" id="windows"> Jump onto windows now and then</label>
   <label><input type="checkbox" id="multi"> Use all monitors</label>
-  <label><input type="checkbox" id="playful"> Play around: longer jumps from window to window</label>
-  <label><input type="checkbox" id="follow"> Follow my cursor to the monitor I'm using</label>
-</fieldset>
-<fieldset><legend>Reactions (turn off what bugs you)</legend>
-  <label><input type="checkbox" id="toastJump"> Jump onto notification popups</label>
-  <label><input type="checkbox" id="toastKnock"> Get knocked away by a notification popup</label>
-  <label><input type="checkbox" id="startKnock"> Get launched by the Start menu</label>
-  <label><input type="checkbox" id="letters"> Little letters pop out while I type</label>
 </fieldset>
 <fieldset><legend>Personality</legend>
   <label style="display:block">Talkativeness<select id="chat"><option value="chatty">Chatty</option><option value="normal">Normal</option><option value="quiet">Quiet</option><option value="silent">Silent (no speech bubbles)</option></select></label>
@@ -41,7 +33,7 @@
 const $ = (s) => document.querySelector(s);
 api.getSettings().then(({ settings: s, version }) => {
   document.querySelector(`input[name=area][value=${s.area}]`).checked = true;
-  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify; $('#tray').checked = s.tray; $('#autostart').checked = s.autostart; $('#activities').checked = s.activities; $('#playful').checked = s.playful !== false; $('#follow').checked = s.follow !== false; $('#toastJump').checked = s.toastJump !== false; $('#toastKnock').checked = s.toastKnock !== false; $('#startKnock').checked = s.startKnock !== false; $('#letters').checked = s.letters !== false;
+  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify; $('#tray').checked = s.tray; $('#autostart').checked = s.autostart; $('#activities').checked = s.activities;
   $('#ver').textContent = 'Version ' + version;
 });
 document.querySelectorAll('input[name=area]').forEach((e) => e.onchange = () => api.setSetting('area', e.value));
@@ -54,11 +46,5 @@ $('#notify').onchange = (e) => api.setSetting('notify', e.target.checked);
 $('#activities').onchange = (e) => api.setSetting('activities', e.target.checked);
 $('#autostart').onchange = (e) => api.setSetting('autostart', e.target.checked);
 $('#tray').onchange = (e) => api.setSetting('tray', e.target.checked);
-$('#playful').onchange = (e) => api.setSetting('playful', e.target.checked);
-$('#follow').onchange = (e) => api.setSetting('follow', e.target.checked);
-$('#toastJump').onchange = (e) => api.setSetting('toastJump', e.target.checked);
-$('#toastKnock').onchange = (e) => api.setSetting('toastKnock', e.target.checked);
-$('#startKnock').onchange = (e) => api.setSetting('startKnock', e.target.checked);
-$('#letters').onchange = (e) => api.setSetting('letters', e.target.checked);
 $('#upd').onclick = () => api.checkUpdates(); $('#quit').onclick = () => api.quit();
 </script></body></html>
