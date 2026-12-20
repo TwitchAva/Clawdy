@@ -13,7 +13,7 @@ catch (e) { console.error('uiohook-napi non disponibile, niente input globale:',
 
 const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
 const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
-const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true };
+const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true, activities: true, tray: true, autostart: true };
 
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
@@ -66,8 +66,15 @@ function setSetting(k, v) {
   settings[k] = v; saveSettings();
   brain.setChat(settings.chat);
   if (k === 'tray') applyTray();
+  if (k === 'autostart') applyAutostart();
   if (mode() !== before) createWindow();
   sendMusic();
+}
+
+// ---- avvio automatico all'accensione del PC (solo nell'app installata) ----
+function applyAutostart() {
+  if (!app.isPackaged) return;
+  try { app.setLoginItemSettings({ openAtLogin: !!settings.autostart, path: process.execPath }); } catch (e) { logErr('autostart', { message: e.message }); }
 }
 
 // ---- icona nella tray (vicino all'orologio), attivabile dalle impostazioni ----
@@ -103,7 +110,7 @@ function createWindow() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 380, height: 600, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
+    width: 380, height: 630, title: 'Clawdy Settings', autoHideMenuBar: true, resizable: false, minimizable: false, maximizable: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
@@ -291,6 +298,7 @@ app.whenReady().then(() => {
   brain.setChat(settings.chat);
   createWindow();
   applyTray();
+  applyAutostart();
   ipcMain.on('menu', () => menu().popup({ window: win }));
   ipcMain.on('press', () => {
     const cur = screen.getCursorScreenPoint();
