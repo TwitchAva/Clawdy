@@ -35,19 +35,29 @@ while ($true) {
 }
 `;
 
-// Musica o video? Windows dice solo "in riproduzione": guardo app, tipo e album.
-function classify(j) {
+// Musica o video? Windows dice solo "in riproduzione": guardo app, album e, per i browser, il titolo delle finestre.
+const BROWSER = /chrome|msedge|edge|firefox|brave|opera|vivaldi|arc/;
+const MUSIC_SITES = /youtube music|spotify|soundcloud|deezer|tidal|bandcamp|apple music|amazon music|pandora|radio/;
+const VIDEO_SITES = /youtube|netflix|twitch|vimeo|prime video|disney|hbo|dailymotion|facebook|instagram|tiktok|crunchyroll|rai ?play|mediaset|video/;
+
+function classify(j, titles = []) {
   const app = (j.app || '').toLowerCase(), type = (j.type || '').toLowerCase();
   const album = (j.album || '').trim(), artist = j.artist || '';
   if (/spotify|applemusic|itunes|zunemusic|groove|deezer|tidal|amazonmusic|foobar|winamp|musicbee|soundcloud|pandora/.test(app)) return 'music';
-  if (album || type === 'music' || / - topic$/i.test(artist)) return 'music';        // YouTube Music, brani con album
+  if (BROWSER.test(app)) {
+    // Chrome/Edge dichiarano "musica" per qualsiasi cosa: il tipo non è affidabile, guardo il titolo della scheda
+    const t = (j.title || '').trim().toLowerCase().slice(0, 40);
+    const w = t.length >= 4 ? titles.find((x) => x.toLowerCase().includes(t)) : null;
+    if (w) { const lw = w.toLowerCase(); if (MUSIC_SITES.test(lw)) return 'music'; if (VIDEO_SITES.test(lw)) return 'video'; return 'music'; }
+    return album || / - topic$/i.test(artist) ? 'music' : 'video';    // scheda in secondo piano: l'album c'è solo per i brani
+  }
+  if (album || type === 'music' || / - topic$/i.test(artist)) return 'music';
   if (/netflix|primevideo|disney|hbo|vlc|movies|video|mpc|potplayer|plex|kodi|twitch|crunchyroll|zoom|teams|meet/.test(app) || type === 'video') return 'video';
-  if (/chrome|msedge|edge|firefox|brave|opera|vivaldi|arc/.test(app)) return 'video';  // browser senza segnali musicali: probabilmente un video (YouTube)
   return 'music';
 }
 
 class MediaWatch {
-  constructor(onChange) { this.onChange = onChange; this.proc = null; this.buf = ''; this.last = ''; }
+  constructor(onChange, getTitles) { this.onChange = onChange; this.getTitles = getTitles || (() => []); this.proc = null; this.buf = ''; this.last = ''; }
   start() {
     if (process.platform !== 'win32') return;
     try {
@@ -64,12 +74,15 @@ class MediaWatch {
     } catch (e) { console.error('media non avviato:', e.message); }
   }
   parse(line) {
-    if (!line || line === this.last) return;
-    this.last = line;
+    if (!line) return;
     try {
       const j = JSON.parse(line);
-      const kind = classify(j);
-      this.onChange({ playing: j.status === 'Playing' && kind === 'music', kind, title: j.title || '', artist: j.artist || '' });
+      const kind = classify(j, this.getTitles());
+      const res = { playing: j.status === 'Playing' && kind === 'music', kind, title: j.title || '', artist: j.artist || '', app: j.app || '', type: j.type || '', hasAlbum: !!(j.album || '').trim() };
+      const key = JSON.stringify([res.playing, res.kind, res.title, res.artist]);
+      if (key === this.last) return;       // niente di nuovo (la classificazione è rifatta a ogni lettura: se cambi scheda può cambiare)
+      this.last = key;
+      this.onChange(res);
     } catch {}
   }
   stop() { try { this.proc && this.proc.kill(); } catch {} }

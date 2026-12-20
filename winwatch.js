@@ -33,6 +33,7 @@ public class WinScan {
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
   public static string Scan(uint skip) {
     var sb = new StringBuilder();
+    var tb = new StringBuilder();
     EnumWindows(delegate(IntPtr h, IntPtr l) {
       if (!IsWindowVisible(h) || IsIconic(h)) return true;
       if (GetWindowTextLengthW(h) == 0) return true;
@@ -42,10 +43,11 @@ public class WinScan {
       int cloaked; DwmGetWindowAttribute(h, 14, out cloaked, 4);
       if (cloaked != 0) return true;
       RECT r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) return true;
+      var tt = new StringBuilder(256); GetWindowTextW(h, tt, 256); tb.Append(tt.ToString().Replace("\t", " ")).Append("<|>");
       sb.Append(h.ToInt64()).Append(',').Append(r.L).Append(',').Append(r.T).Append(',').Append(r.R).Append(',').Append(r.B).Append(';');
       return true;
     }, IntPtr.Zero);
-    return sb.ToString() + "\t" + Foreground(skip);
+    return sb.ToString() + "\t" + Foreground(skip) + "\t" + tb.ToString();
   }
 }
 "@
@@ -59,7 +61,7 @@ while ($true) {
 `;
 
 class WinWatch {
-  constructor() { this.rects = []; this.fg = ''; this.proc = null; this.buf = ''; }
+  constructor() { this.rects = []; this.fg = ''; this.titles = []; this.proc = null; this.buf = ''; }
 
   start() {
     if (process.platform !== 'win32') return;
@@ -78,9 +80,10 @@ class WinWatch {
   }
 
   parse(line) {
-    const tab = line.indexOf('\t');
-    this.fg = tab >= 0 ? line.slice(tab + 1).trim() : '';
-    this.rects = (tab >= 0 ? line.slice(0, tab) : line).trim().split(';').filter(Boolean).map((s) => {
+    const parts = line.split('\t');
+    this.fg = (parts[1] || '').trim();
+    this.titles = (parts[2] || '').split('<|>').map((x) => x.trim()).filter(Boolean);
+    this.rects = (parts[0] || '').trim().split(';').filter(Boolean).map((s) => {
       const [id, l, t, r, b] = s.split(',');
       return { id, l: +l, t: +t, r: +r, b: +b };
     });

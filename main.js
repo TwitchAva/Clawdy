@@ -24,7 +24,11 @@ let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now(), petUntil =
 let music = { playing: false, title: '', artist: '' }, musicSince = 0, overSprite = false, lastFg = '', lastState = 'fall';
 const walker = new Walker();
 const watcher = new WinWatch();
-const media = new MediaWatch((m) => { if (m.playing && !music.playing) musicSince = Date.now(); music = m; brain.event('music', m); sendMusic(); });
+const media = new MediaWatch((m) => {
+  if (m.playing && !music.playing) musicSince = Date.now();
+  music = m; brain.event('music', m); sendMusic();
+  logErr('media', { app: m.app, type: m.type, kind: m.kind, hasAlbum: m.hasAlbum, playing: m.playing });   // per capire i casi dubbi (senza titoli né artisti)
+}, () => watcher.titles);
 const notifier = new NotifyWatch((text) => { if (settings.notify) brain.event('notify', { text }); });
 const brain = new Brain(
   (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
