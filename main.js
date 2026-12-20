@@ -13,16 +13,16 @@ catch (e) { console.error('uiohook-napi non disponibile, niente input globale:',
 
 const SIZES = { walk: { width: 220, height: 140 }, desk: { width: 240, height: 192 } };
 const FEET = { x: 110, y: 134 }; // piedi dentro la finestra in modalità cammina
-const DEFAULTS = { area: 'screen', multi: true, chat: 'normal', dance: true, sleep: true, notify: true };
+const DEFAULTS = { area: 'walk', windows: true, multi: true, chat: 'normal', dance: true, sleep: true, notify: true };
 
 let settings = { ...DEFAULTS };
 let win, tray, settingsWin;
 let modeNow = null, ignoring = null, drag = null;
 let lastActivity = Date.now(), lastTyping = 0, lastTick = Date.now(), petUntil = 0, wasFalling = false;
-let music = { playing: false, title: '', artist: '' }, lastFg = '', lastState = 'fall';
+let music = { playing: false, title: '', artist: '' }, musicSince = 0, overSprite = false, lastFg = '', lastState = 'fall';
 const walker = new Walker();
 const watcher = new WinWatch();
-const media = new MediaWatch((m) => { music = m; brain.event('music', m); sendMusic(); });
+const media = new MediaWatch((m) => { if (m.playing && !music.playing) musicSince = Date.now(); music = m; brain.event('music', m); sendMusic(); });
 const notifier = new NotifyWatch((text) => { if (settings.notify) brain.event('notify', { text }); });
 const brain = new Brain(
   (text, emote) => { send('say', { text, ms: 2200 + text.length * 55 }); if (emote) send('emote', emote); },
@@ -35,7 +35,14 @@ const sendMusic = () => send('music', music.playing && settings.dance);
 
 // ---- impostazioni ----
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-function loadSettings() { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {} }
+function loadSettings() {
+  try {
+    const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    if (j.area === 'screen') { j.area = 'walk'; j.windows = true; }       // vecchie impostazioni
+    else if (j.area === 'floor') { j.area = 'walk'; j.windows = false; }
+    settings = { ...DEFAULTS, ...j };
+  } catch {}
+}
 function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch {} }
 function setSetting(k, v) {
   if (!(k in DEFAULTS)) return;
@@ -90,7 +97,7 @@ function world() {
   const x1 = Math.max(...ds.map((d) => d.workArea.x + d.workArea.width)), y1 = Math.max(...ds.map((d) => d.workArea.y + d.workArea.height));
   const bounds = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   const spawn = { x: primary.workArea.x + primary.workArea.width - 150, y: primary.workArea.y };
-  if (settings.area === 'screen' && process.platform === 'win32') {
+  if (settings.area === 'walk' && settings.windows && process.platform === 'win32') {
     for (const w of watcher.rects) {
       const a = screen.screenToDipPoint({ x: w.l, y: w.t }), b = screen.screenToDipPoint({ x: w.r, y: w.b });
       const p = { id: w.id, l: a.x, r: b.x, top: a.y, bottom: b.y };
@@ -122,11 +129,12 @@ function tick() {
     if (drag.moved) { walker.hold(p.x, p.y); drag.samples.push(p); drag.samples = drag.samples.filter((s) => now - s.t < 120); }
   }
   const idleMs = now - lastActivity;
-  const dancing = music.playing && settings.dance;
+  const listening = music.playing && settings.dance;
+  const dancing = listening && ((now - musicSince) / 1000) % 28 < 13;   // 13 s di ballo, poi passeggia con le cuffie
   const r = walker.tick(dt, {
     bounds: wd.bounds, spawn: wd.spawn, platforms: wd.platforms,
     typing: now - lastTyping < 2500, petting: now < petUntil, dancing,
-    asleep: settings.sleep && !dancing && idleMs > 20000,
+    asleep: settings.sleep && !listening && idleMs > 20000,
   });
   win.setPosition(Math.round(r.x - FEET.x), Math.round(r.y - FEET.y));
 
@@ -138,6 +146,7 @@ function tick() {
 
   // il mouse "vede" Clawdy solo quando gli è sopra (altrimenti i click passano al desktop)
   const over = drag || (Math.abs(cur.x - r.x) < 42 && cur.y > r.y - 52 && cur.y < r.y + 6);
+  overSprite = !!over;
   if (!!over === !!ignoring) { win.setIgnoreMouseEvents(!over, { forward: true }); ignoring = !over; }
 
   if (r.landed) brain.event('landed', { impact: r.impact, onWindow: r.onWindow });
@@ -154,8 +163,9 @@ function startHook() {
   const touch = (ev) => {
     const was = lastState === 'sleep';
     lastActivity = Date.now();
-    if (ev.t === 'key' || ev.t === 'click') lastTyping = lastActivity;
     if (was) brain.event('wake');
+    if (ev.t === 'click' && (overSprite || drag)) return;      // i click su Clawdy sono per lui, non per la tastiera
+    if (ev.t === 'key') lastTyping = lastActivity;               // solo la scrittura lo ferma e fa uscire la tastiera
     if (ev.t === 'key' || ev.t === 'click') brain.event(ev.t);
     send('input', ev);
   };

@@ -7,12 +7,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 class Walker {
   constructor() {
     this.x = 0; this.y = 0; this.vx = 0; this.vy = 0; this.dir = 1; this.state = 'fall';
-    this.ground = null; this.action = 'idle'; this.timer = 1; this.dropOk = false; this.started = false; this.held = false;
+    this.ground = null; this.action = 'idle'; this.timer = 1; this.dropOk = false; this.started = false; this.held = false; this.bounces = 0;
   }
 
   place(x, y) { this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.started = true; }
 
-  hold(x, y) { this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
+  hold(x, y) { this.bounces = 0; this.held = true; this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.ground = null; this.state = 'held'; }
   release(vx, vy) { this.held = false; this.vx = clamp(vx, -500, 500); this.vy = clamp(vy, -900, 900); this.ground = null; }
   poke() { if (this.ground && !this.held) { this.vy = -650; this.vx = rnd(-50, 50); this.ground = null; this.jumped = true; } }
 
@@ -34,10 +34,10 @@ class Walker {
 
   chooseAction(env) {
     const r = Math.random();
-    if (r < 0.45) {
-      this.action = 'walk'; this.dir = Math.random() < 0.5 ? -1 : 1; this.timer = rnd(1.5, 4); this.dropOk = Math.random() < 0.5;
-    } else if (r < 0.65) {
-      this.action = 'idle'; this.timer = rnd(1, 3);
+    if (r < 0.58) {
+      this.action = 'walk'; this.dir = Math.random() < 0.5 ? -1 : 1; this.timer = rnd(2, 6); this.dropOk = Math.random() < 0.5;
+    } else if (r < 0.78) {
+      this.action = 'idle'; this.timer = rnd(0.8, 2.2);
     } else {
       const cands = env.platforms.filter((q) => q.id !== (this.ground && this.ground.id) && this.y - q.top > 20 && this.y - q.top < REACH);
       for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
@@ -113,15 +113,22 @@ class Walker {
     if (!this.ground) {
       const py = this.y;
       this.vy += G * dt; this.y += this.vy * dt; this.x += this.vx * dt;
-      if (this.x < minX) { this.x = minX; this.vx = 0; }
-      if (this.x > maxX) { this.x = maxX; this.vx = 0; }
+      if (this.x < minX) { this.x = minX; this.vx = Math.abs(this.vx) > 80 ? Math.abs(this.vx) * 0.5 : 0; }   // rimbalza sulle pareti dello schermo
+      if (this.x > maxX) { this.x = maxX; this.vx = Math.abs(this.vx) > 80 ? -Math.abs(this.vx) * 0.5 : 0; }
+      if (Math.abs(this.vx) > 5) this.dir = Math.sign(this.vx);
       if (this.vy > 0) {
         let best = null;
         for (const q of platforms) if (this.x >= q.l + 4 && this.x <= q.r - 4 && py <= q.top + 0.5 && this.y >= q.top) { if (!best || q.top < best.top) best = q; }
         if (best) {
-          this.impact = this.vy; this.y = best.top; this.vy = 0; this.vx = 0; this.landed = true;
-          this.ground = { id: best.id, l: best.l, r: best.r, top: best.top, floor: !!best.floor };
-          this.action = 'idle'; this.timer = rnd(0.4, 1.5); this.state = 'idle';
+          const imp = this.vy;
+          this.impact = imp; this.y = best.top; this.landed = true;
+          if (imp > 520 && this.bounces < 3) {          // rimbalzo: risale con meno energia
+            this.bounces++; this.vy = -imp * 0.45; this.vx *= 0.7; this.state = 'jump';
+          } else {
+            this.bounces = 0; this.vy = 0; this.vx = 0;
+            this.ground = { id: best.id, l: best.l, r: best.r, top: best.top, floor: !!best.floor };
+            this.action = 'idle'; this.timer = rnd(0.3, 1.0); this.state = 'idle';
+          }
         }
       }
       if (!this.ground) {

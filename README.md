@@ -8,7 +8,8 @@ Scarica `Clawdy-Setup-x.y.z.exe` dalla pagina [Releases](../../releases/latest) 
 ## Cosa fa
 - Cammina sul desktop, su tutti i monitor, e salta sulle finestre aperte (pavimenti e muri).
 - Si può trascinare e lanciare; un click lo fa saltare con un'animazione; passandoci sopra il mouse avanti e indietro lo accarezzi.
-- Balla con le cuffie quando c'è musica (Windows) e commenta il brano.
+- Balla con le cuffie quando c'è musica (Windows) e commenta il brano; le cuffie restano anche mentre scrivi o lo accarezzi.
+- Se lo lanci, rimbalza.
 - Commenta (in inglese, con fumetti) cosa fai: app in uso, scrittura veloce, notifiche, ore del giorno.
 - Dopo 20 s di inattività dorme e si sveglia di soprassalto.
 - Tasto destro o icona nella tray: **Settings…** e **Quit**.

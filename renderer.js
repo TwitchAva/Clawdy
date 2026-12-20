@@ -69,7 +69,7 @@ function handle(ev) {
     S.keyTimes.push(now);
     S.flashKey.push({ x: Math.round(a.x), l: 1 });
   } else if (ev.t === 'click') {
-    S.lastKey = now;
+    if (mode === 'desk') S.lastKey = now;
     S.r.v = 0.55; S.r.hold = 0.12; S.r.x = 34; S.bv += 10; S.lean = 0.04; S.clickFx = 1;
   } else if (ev.t === 'wheel') {
     S.scrollFx = 1; S.bv += ev.d > 0 ? 7 : -7;
@@ -242,7 +242,7 @@ function draw(now) {
   const look = (em.look != null ? em.look : S.lx * (walk ? S.dir : 1)) * 1.6;
   r(16 + look, ey, 2, 3 * eh, COL.eye);
   r(22 + look, ey, 2, 3 * eh, COL.eye);
-  if (dancing || (!walk && S.music)) { // cuffie
+  if (S.music && !sleeping) { // cuffie: restano durante scrittura, carezze, ballo, tutto
     r(11, 7.5, 18, 1, COL.phones); r(11, 8, 1, 4, COL.phones); r(28, 8, 1, 4, COL.phones);
     r(9.5, 10, 2.5, 5, COL.cups); r(28, 10, 2.5, 5, COL.cups);
   }
@@ -289,7 +289,7 @@ function draw(now) {
     ctx.globalAlpha = 1;
   }
   // note musicali
-  if (dancing || (!walk && S.music)) {
+  if (S.notes.length) {
     ctx.fillStyle = COL.note; ctx.font = `bold ${Math.round(3.5 * U)}px sans-serif`;
     for (const n of S.notes) { ctx.globalAlpha = Math.max(0, n.life); ctx.fillText(n.ch, n.x * U, n.y * U); }
     ctx.globalAlpha = 1;
@@ -327,7 +327,7 @@ function loop(now) {
   if (S.nextBlink <= 0) { S.blinkT = 0.0001; S.nextBlink = 2 + Math.random() * 3.5; }
   if (S.blinkT > 0) { S.blinkT += dt; S.blinkP = Math.sin(Math.min(1, S.blinkT / 0.18) * Math.PI); if (S.blinkT > 0.18) { S.blinkT = 0; S.blinkP = 0; } }
   // note che salgono dalle cuffie
-  if (S.music && (mode === 'desk' || S.state === 'dance') && Math.random() < dt * 3) S.notes.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 3 : 29 + Math.random() * 3, y: 9, vx: (Math.random() - 0.5) * 3, life: 1, ch: Math.random() < 0.5 ? '♪' : '♫' });
+  if (S.music && S.state !== 'sleep' && S.state !== 'held' && Math.random() < dt * (S.state === 'dance' ? 3 : 1.2)) S.notes.push({ x: Math.random() < 0.5 ? 8 + Math.random() * 3 : 29 + Math.random() * 3, y: 9, vx: (Math.random() - 0.5) * 3, life: 1, ch: Math.random() < 0.5 ? '♪' : '♫' });
   S.notes.forEach((n) => { n.y -= dt * 7; n.x += n.vx * dt; n.life -= dt * 0.55; });
   S.notes = S.notes.filter((n) => n.life > 0);
   const sleeping = draw(now);

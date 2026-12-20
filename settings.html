@@ -14,9 +14,9 @@
 </style></head><body>
 <h1><i></i>Clawdy</h1><div class="sub">Changes apply instantly.</div>
 <fieldset><legend>Where can Clawdy go?</legend>
-  <label><input type="radio" name="area" value="screen"> Whole screen &amp; windows</label>
-  <label><input type="radio" name="area" value="floor"> Taskbar only</label>
+  <label><input type="radio" name="area" value="walk"> Walk around on its own</label>
   <label><input type="radio" name="area" value="desk"> Fixed desk (bongo cat mode)</label>
+  <label><input type="checkbox" id="windows"> Jump onto windows now and then</label>
   <label><input type="checkbox" id="multi"> Use all monitors</label>
 </fieldset>
 <fieldset><legend>Personality</legend>
@@ -30,10 +30,11 @@
 const $ = (s) => document.querySelector(s);
 api.getSettings().then(({ settings: s, version }) => {
   document.querySelector(`input[name=area][value=${s.area}]`).checked = true;
-  $('#multi').checked = s.multi; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify;
+  $('#multi').checked = s.multi; $('#windows').checked = s.windows; $('#chat').value = s.chat; $('#dance').checked = s.dance; $('#sleep').checked = s.sleep; $('#notify').checked = s.notify;
   $('#ver').textContent = 'Version ' + version;
 });
 document.querySelectorAll('input[name=area]').forEach((e) => e.onchange = () => api.setSetting('area', e.value));
+$('#windows').onchange = (e) => api.setSetting('windows', e.target.checked);
 $('#multi').onchange = (e) => api.setSetting('multi', e.target.checked);
 $('#chat').onchange = (e) => api.setSetting('chat', e.target.value);
 $('#dance').onchange = (e) => api.setSetting('dance', e.target.checked);
